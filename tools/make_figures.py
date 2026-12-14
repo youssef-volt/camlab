@@ -166,7 +166,7 @@ def fig_hero(rep):
                'k2 is not identified by these views; see the README.</text>')
     out.append("</svg>")
     os.makedirs(DOCS, exist_ok=True)
-    with open(os.path.join(DOCS, "hero.svg"), "w") as fh:
+    with open(os.path.join(DOCS, "overview.svg"), "w") as fh:
         fh.write("\n".join(out))
 
 
@@ -175,7 +175,7 @@ def main():
     fig_corners(rep)
     fig_accuracy(rep)
     fig_hero(rep)
-    print("wrote results/corners.png, results/accuracy.png, docs/hero.svg")
+    print("wrote results/corners.png, results/accuracy.png, docs/overview.svg")
 
 
 if __name__ == "__main__":
