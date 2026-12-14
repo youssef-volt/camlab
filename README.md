@@ -1,0 +1,140 @@
+# camlab
+
+Calibrate a camera from checkerboard views, then score the answer against the camera the images were
+rendered with. Every number here is measured against a known ground truth, not against a claim.
+
+<p align="center">
+  <img src="docs/hero.svg" alt="the checkerboard as the lens draws it in orange and the same board with no distortion in teal, with the measured focal error, reprojection rms and the k2 spread" width="880">
+</p>
+
+A checkerboard, a pinhole model with two radial and two tangential distortion terms, a corner detector
+that works to a tenth of a pixel, and the standard two-stage calibration: Zhang's closed form for the
+intrinsics, then one Gauss-Newton over everything. The camera is synthetic, so the truth is known
+exactly, which is the only way to say what a calibration is worth.
+
+## What it measures
+
+| stage | what it does |
+| --- | --- |
+| render | the board is drawn by inverse mapping: for every pixel, invert the distortion, take the ray, intersect the board plane, ask which square it landed on. Supersampled, with a quiet white border |
+| detect | Harris response, non-maximum suppression, a saddle fit for the whole-pixel answer, then a symmetry refinement for the subpixel one |
+| label | the corner set is ordered into an (i, j) grid by a local basis and growth that follows the perspective, so a view that misses a corner still contributes the ones it has |
+| calibrate | a homography per view by DLT, Zhang's closed form, then one Gauss-Newton over four intrinsics, four distortion terms and six pose numbers per view |
+
+## Results
+
+| views | focal error | principal point error | k1 error | k2 error |
+| --- | --- | --- | --- | --- |
+| 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |
+| 8 | 0.72 px | 0.45 px | 0.0021 | 0.0530 |
+| 12 | 0.74 px | 1.03 px | 0.0048 | 0.0309 |
+
+The true camera is fx = fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04, p1 = 0.0008,
+p2 = -0.0006, on a 640 by 480 image with a 9 by 6 board of 25 mm squares. Each row is three seeds,
+median of the three, 8 views unless the row says otherwise.
+
+<p align="center">
+  <img src="results/accuracy.png" alt="left: focal length and principal point error against read noise; right: k2 against k1 for three seeds, with the truth marked" width="960">
+</p>
+
+Two things worth reading off that. The intrinsics barely move with noise: the focal length is within
+0.66 px with a clean image and 0.85 px at 0.02 grey levels of read noise, which is a noisy sensor for
+an 8-bit image. And the principal point is not simply better with more views: four views give 2.18 px,
+eight give 0.45 px, twelve give 1.03 px, because the views are drawn from the same ring and the extra
+ones do not add new directions. More views of the same place is not more information.
+
+### Corners first
+
+Everything downstream is only as good as the corner positions, so the detector is measured on its own:
+
+<p align="center">
+  <img src="results/corners.png" alt="left: every corner the detector finds in one rendered view; right: the 54 board corners labelled, median error 0.085 px against the truth" width="960">
+</p>
+
+The left panel is what the detector returns before it knows anything about the board: the 54 real
+corners plus the corners of the printed pattern's outer edge, which are real corners of the image but
+not of the board. The lattice step keeps the 54 and drops the rest. The right panel is those 54 corners
+against the truth: 0.085 px median, 0.18 px worst.
+
+The subpixel step is not the usual quadratic fit. A checkerboard corner is a sharp X, and a quadratic
+cannot represent it: fitted to the patch it is pulled towards the flat quadrants, which costs about
+0.2 px. What the corner does have is a symmetry, so the refinement looks for the point the patch is
+symmetric about, which is exact for this pattern and cheap to search.
+
+### Why k2 wanders, and what that means
+
+Look at the k1 and k2 columns again. k1 comes back within 0.0061 of the truth in every row. k2 does
+not: it lands anywhere from -0.037 to -0.130 against a true -0.04, and the three seeds disagree with
+each other as much as with the truth.
+
+That is not noise, it is identifiability. For a distortion as mild as this one, over the radius the
+board actually covers, k1 and k2 trade against each other almost exactly: increasing k1 and decreasing
+k2 leaves the predicted pixel positions nearly unchanged. The fit has no way to separate them, so it
+picks whichever combination its starting point leads to, and the reprojection rms is the same for all
+three answers (0.094, 0.097, 0.105 px). A calibration that reports k2 without reporting this is
+reporting a number the data does not contain.
+
+The practical consequences, which is what the section is for:
+
+- If you only need to undistort an image taken with this lens, any point on the ridge works. The
+  pixels move by less than a tenth of a pixel between the three answers.
+- If you need k2 itself, for a wider lens or for a lens model you intend to reuse, you need board
+  coverage the model can tell apart: corners further into the image, or a stronger distortion. This
+  board reaches a corner radius of 195 to 257 px against an image half-diagonal of 400 px, so the
+  distortion is only sampled over the middle of the field, which is where the ridge comes from.
+- A single calibration run cannot tell you which case you are in. The ridge needs more than one seed,
+  which is why `bench.k1_k2_ridge` runs several and prints the rms beside each answer.
+
+## Limits
+
+- **No real lens.** The camera is a model. There is no rolling shutter, no vignetting, no chromatic
+  aberration, no lens that was measured, and no sensor: the renderer produces a clean image with
+  optional Gaussian noise.
+- **The renderer is quantised.** It supersamples four samples per pixel by default, so an edge lands
+  on a quarter-pixel grid. The corner accuracy of 0.085 px is close to that floor, not to the
+  detector's limit: rendering at eight samples per pixel moves it, and costs about four times the
+  memory.
+- **Mild tilt by design.** The views are a ring around the board with the camera 36 to 42 cm above it.
+  Strongly tilted views are what make the focal length well conditioned, and the lattice growth here
+  assumes neighbouring corners stay neighbours in the image, which a very oblique view breaks.
+- **Four distortion terms.** k1, k2, p1, p2 and nothing else: no k3, no thin prism, no fisheye model.
+  A wide-angle lens needs a different model and this one would fit it badly.
+- **The bench is small.** Three seeds per row, medians rather than distributions, and one board size.
+  It is enough to see the ridge and the noise trend, not enough to state a confidence interval.
+
+## Reproduce it
+
+```bash
+# 1. the two tables, one section at a time (each takes about a minute)
+python3 -m camlab bench --only noise
+python3 -m camlab bench --only views
+python3 -m camlab bench --only ridge
+
+# 2. one calibration, printed next to the true camera
+python3 -m camlab calibrate --views 8 --noise 0.005
+
+# 3. one view: what the detector finds, and how far it is from the truth
+python3 -m camlab detect --view 3
+
+# 4. every figure in this README, from results/ and one render
+python3 tools/make_figures.py
+
+# 5. tests, no pytest needed
+python3 tests/test_camlab.py
+```
+
+Sections 1a to 1c merge into `results/calibration.json`, so they can be run in any order and any
+number of times. Nothing here needs a network connection or anything outside numpy and matplotlib.
+
+## Layout
+
+```
+camlab/pinhole.py     the camera model, its inverse, and the projection
+camlab/render.py      the board, the poses, and the renderer that knows the truth
+camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelling
+camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
+camlab/bench.py       the experiments that produce every number in the README
+camlab/__main__.py    render, detect, calibrate, bench
+tests/test_camlab.py  19 checks, no pytest
+tools/make_figures.py every figure, rebuilt from results/
+```
