@@ -94,25 +94,42 @@ def fig_accuracy(rep):
 
 
 def fig_hero(rep):
-    """The hero: the board as the lens draws it, and the same board undistorted."""
+    """The hero: the board as the lens draws it, and the same board with no distortion."""
     K = np.array(rep["settings"]["true_K"])
     dist = tuple(rep["settings"]["true_dist"])
     nx, ny, square = rep["settings"]["board"]
-    # a grid of lines across the board, projected through the true lens and through a pinhole
-    xs = np.linspace(0, nx * square, 120)
-    ys = np.linspace(0, ny * square, 120)
+    # the grid runs past the board, out to the edge of the field, which is where a barrel
+    # distortion actually shows: at the board's own radius the bow is only a few pixels
+    half = 0.15
+    xs = np.linspace(-half, half, 160)
+    ys = np.linspace(-half, half, 160)
+    grid_lines = np.linspace(-half, half, 13)
     lines = []
-    for x in np.linspace(0, nx * square, 11):
+    for x in grid_lines:
         lines.append(np.stack([np.full_like(ys, x), ys, np.zeros_like(ys)], axis=1))
-    for y in np.linspace(0, ny * square, 8):
+    for y in grid_lines:
         lines.append(np.stack([xs, np.full_like(xs, y), np.zeros_like(xs)], axis=1))
     R = np.eye(3)
     t = np.array([-nx * square / 2.0, -ny * square / 2.0, 0.30])
-    def poly(points, distortion):
+
+    def projected(points, distortion):
         px, _ = pinhole.project(points, K, distortion, R, t)
-        return " ".join("%.1f,%.1f" % (u, v) for u, v in px)
-    warped = [poly(p, dist) for p in lines]
-    straight = [poly(p, (0.0, 0.0, 0.0, 0.0)) for p in lines]
+        return px
+
+    warped = [projected(p, dist) for p in lines]
+    straight = [projected(p, (0.0, 0.0, 0.0, 0.0)) for p in lines]
+    all_pts = np.concatenate(warped + straight, axis=0)
+    box = (560.0, 34.0, 290.0, 200.0)          # x, y, width, height of the drawing area
+    lo, hi = all_pts.min(axis=0), all_pts.max(axis=0)
+    span = np.maximum(hi - lo, 1e-9)
+    scale = min(box[2] / span[0], box[3] / span[1])
+    offset = np.array([box[0] + 0.5 * (box[2] - scale * span[0]) - scale * lo[0],
+                       box[1] + 0.5 * (box[3] - scale * span[1]) - scale * lo[1]])
+
+    def poly(points):
+        mapped = points * scale + offset
+        return " ".join("%.1f,%.1f" % (u, v) for u, v in mapped)
+
     noise = [r for r in rep.get("noise", []) if r.get("runs")]
     focal = noise[0]["focal_err_px"] if noise else 0.0
     rms = noise[0]["rms_px"] if noise else 0.0
@@ -121,31 +138,32 @@ def fig_hero(rep):
     W, H = 880, 300
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">'
            % (W, H, W, H),
-           '<rect width="%d" height="%d" fill="#101418"/>' % (W, H),
-           '<text x="28" y="52" fill="#f1f3f5" font-family="Helvetica,Arial" font-size="34" '
+           '<rect width="%d" height="%d" fill="#0f1216"/>' % (W, H),
+           '<text x="30" y="54" fill="#f1f3f5" font-family="Helvetica,Arial" font-size="32" '
            'font-weight="bold">camlab</text>',
-           '<text x="28" y="82" fill="#adb5bd" font-family="Helvetica,Arial" font-size="14">'
-           'calibrate a camera from checkerboard views, then score the answer against the camera '
-           'the images came from</text>']
-    for i, (w, s) in enumerate(zip(warped, straight)):
-        out.append('<polyline points="%s" fill="none" stroke="#e8590c" stroke-width="1.1" '
-                   'opacity="0.9"/>' % w)
-        out.append('<polyline points="%s" fill="none" stroke="#2b8a9e" stroke-width="1.0" '
-                   'opacity="0.55"/>' % s)
-    stats = [("%.3f px" % (focal), "focal length error"),
+           '<text x="30" y="80" fill="#adb5bd" font-family="Helvetica,Arial" font-size="13">'
+           'calibrate a camera from checkerboard views, then score the answer</text>',
+           '<text x="30" y="98" fill="#adb5bd" font-family="Helvetica,Arial" font-size="13">'
+           'against the camera the images were rendered with</text>']
+    for w, s_ in zip(warped, straight):
+        out.append('<polyline points="%s" fill="none" stroke="#2b8a9e" stroke-width="0.8" '
+                   'stroke-dasharray="3 3" opacity="0.6"/>' % poly(s_))
+        out.append('<polyline points="%s" fill="none" stroke="#e8590c" stroke-width="1.2" '
+                   'opacity="0.95"/>' % poly(w))
+    stats = [("%.3f px" % focal, "focal length error"),
              ("%.3f px" % rms, "reprojection rms"),
-             ("%.2f to %.2f" % (min(k2s), max(k2s)), "k2 across seeds, truth -0.04"),
-             ("12", "views, 54 corners each")]
-    x = 28
-    for value, label in stats:
-        out.append('<text x="%d" y="222" fill="#f1f3f5" font-family="Helvetica,Arial" '
-                   'font-size="20" font-weight="bold">%s</text>' % (x, value))
-        out.append('<text x="%d" y="242" fill="#868e96" font-family="Helvetica,Arial" '
-                   'font-size="11">%s</text>' % (x, label))
-        x += 214
-    out.append('<text x="28" y="278" fill="#868e96" font-family="Helvetica,Arial" font-size="11">'
-               'orange: the board as the lens draws it. teal: the same board with no distortion. '
-               'every number below is measured, not asserted.</text>')
+             ("%.2f to %.2f" % (min(k2s), max(k2s)), "k2 across seeds"),
+             ("12 x 54", "views x corners")]
+    for k, (value, label) in enumerate(stats):
+        x = 30 + (k % 2) * 250
+        y = 150 + (k // 2) * 62
+        out.append('<text x="%d" y="%d" fill="#f1f3f5" font-family="Helvetica,Arial" '
+                   'font-size="22" font-weight="bold">%s</text>' % (x, y, value))
+        out.append('<text x="%d" y="%d" fill="#868e96" font-family="Helvetica,Arial" '
+                   'font-size="11">%s</text>' % (x, y + 17, label))
+    out.append('<text x="30" y="282" fill="#868e96" font-family="Helvetica,Arial" font-size="11">'
+               'orange: a square grid as the lens draws it. teal dashed: the same grid with no distortion. '
+               'k2 is not identified by these views; see the README.</text>')
     out.append("</svg>")
     os.makedirs(DOCS, exist_ok=True)
     with open(os.path.join(DOCS, "hero.svg"), "w") as fh:
