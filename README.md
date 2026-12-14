@@ -4,7 +4,7 @@ Calibrate a camera from checkerboard views, then score the answer against the ca
 rendered with. Every number here is measured against a known ground truth, not against a claim.
 
 <p align="center">
-  <img src="docs/hero.svg" alt="the checkerboard as the lens draws it in orange and the same board with no distortion in teal, with the measured focal error, reprojection rms and the k2 spread" width="880">
+  <img src="docs/overview.svg" alt="a square grid as the lens draws it in orange with the pinhole version dashed behind it, the barrel bow visible at the edges, beside the measured focal error, reprojection rms and the k2 spread" width="880">
 </p>
 
 A checkerboard, a pinhole model with two radial and two tangential distortion terms, a corner detector
