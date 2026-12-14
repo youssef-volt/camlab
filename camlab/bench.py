@@ -1,0 +1,159 @@
+"""What the calibration actually recovers, measured against the camera it was rendered with.
+
+Every number in the README comes from here. Each experiment renders a set of views
+through a known camera, runs the same detection and calibration the tool ships, and
+reports the error in the intrinsics and the distortion against the truth. Nothing is
+tuned per experiment: the same code path produces every row.
+"""
+import numpy as np
+
+from . import calibrate as cb, detect as dt, pinhole, render as rd
+
+#: the camera every experiment is scored against unless it is given another one
+TRUE_K = pinhole.camera_matrix(700.0, 700.0, 320.0, 240.0)
+TRUE_DIST = (0.12, -0.04, 0.0008, -0.0006)
+SIZE = (640, 480)
+BOARD = (9, 6, 0.025)
+
+
+def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE):
+    """Render the views and detect the corners: the input side of the pipeline.
+
+    The corner error is measured against the nearest true corner rather than against the
+    corner with the same label, because the lattice labelling is only consistent inside a
+    view: it may come back with the board turned or mirrored, which is a pose, not an
+    error.
+    """
+    nx, ny, square = board
+    truth_all = rd.board_corners(nx, ny, square)
+    out_px, out_mask, out_err = [], [], []
+    rng = np.random.default_rng(seed)
+    for k, v in enumerate(views):
+        img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
+        if noise > 0:
+            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+        pts = dt.find_corners(img)
+        grid, mask = dt.lattice(pts, nx, ny)
+        if grid is None:
+            continue
+        ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+        ref = np.where(np.isfinite(ref), ref, 0.0)
+        truth_px, _ = pinhole.project(truth_all, K, dist, v["R"], v["t"])
+        flat = mask.reshape(-1)
+        got = ref[flat]
+        d = np.linalg.norm(got[:, None, :] - truth_px[None, :, :], axis=2).min(axis=1)
+        out_px.append(ref)
+        out_mask.append(flat)
+        out_err.append(float(np.median(d)))
+    return out_px, out_mask, out_err
+
+
+def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, **kw):
+    """Calibrate one synthetic setup and score it against the truth."""
+    K = TRUE_K if K is None else K
+    dist = TRUE_DIST if dist is None else dist
+    views = rd.default_views(n=n_views, seed=seed + 7)
+    pxs, masks, corner_err = observe(K, dist, views, noise=noise, seed=seed, **kw)
+    board_xy = rd.board_corners(BOARD[0], BOARD[1], BOARD[2])[:, :2]
+    if len(pxs) < 4:
+        return {"views_used": len(pxs), "ok": False}
+    try:
+        res = cb.calibrate(board_xy, pxs, masks)
+    except ValueError as exc:
+        return {"views_used": len(pxs), "ok": False, "error": str(exc)}
+    Kf = res["K"]
+    return {
+        "views_used": len(pxs), "ok": True, "rms_px": res["rms_px"],
+        "fx": Kf[0, 0], "fy": Kf[1, 1], "cx": Kf[0, 2], "cy": Kf[1, 2],
+        "fx_err_px": Kf[0, 0] - K[0, 0], "fy_err_px": Kf[1, 1] - K[1, 1],
+        "focal_err_px": 0.5 * (abs(Kf[0, 0] - K[0, 0]) + abs(Kf[1, 1] - K[1, 1])),
+        "principal_err_px": float(np.hypot(Kf[0, 2] - K[0, 2], Kf[1, 2] - K[1, 2])),
+        "cx_err_px": Kf[0, 2] - K[0, 2], "cy_err_px": Kf[1, 2] - K[1, 2],
+        "dist": res["dist"].tolist(),
+        "k1_err": res["dist"][0] - dist[0], "k2_err": res["dist"][1] - dist[1],
+        "corner_median_px": float(np.median(corner_err)) if corner_err else None,
+    }
+
+
+def noise_sweep(levels=(0.0, 0.005, 0.02), n_views=8, seeds=(0, 1, 2)):
+    """Error in the intrinsics and the distortion against the read noise."""
+    rows = []
+    for noise in levels:
+        runs = [one(noise=noise, n_views=n_views, seed=s) for s in seeds]
+        runs = [r for r in runs if r["ok"]]
+        if not runs:
+            rows.append({"noise": noise, "runs": 0})
+            continue
+        rows.append({
+            "noise": noise, "runs": len(runs),
+            "rms_px": float(np.median([r["rms_px"] for r in runs])),
+            "focal_err_px": float(np.median([0.5 * (abs(r["fx_err_px"]) + abs(r["fy_err_px"]))
+                                             for r in runs])),
+            "principal_err_px": float(np.median([np.hypot(r["cx_err_px"], r["cy_err_px"])
+                                                 for r in runs])),
+            "k1": float(np.median([r["dist"][0] for r in runs])),
+            "k2": float(np.median([r["dist"][1] for r in runs])),
+        })
+    return rows
+
+
+def views_sweep(counts=(4, 8, 12), noise=0.005, seeds=(0, 1, 2)):
+    """What each extra view buys, at one noise level."""
+    rows = []
+    for n in counts:
+        runs = [one(noise=noise, n_views=n, seed=s) for s in seeds]
+        runs = [r for r in runs if r["ok"]]
+        if not runs:
+            rows.append({"views": n, "runs": 0})
+            continue
+        rows.append({
+            "views": n, "runs": len(runs),
+            "focal_err_px": float(np.median([0.5 * (abs(r["fx_err_px"]) + abs(r["fy_err_px"]))
+                                             for r in runs])),
+            "principal_err_px": float(np.median([np.hypot(r["cx_err_px"], r["cy_err_px"])
+                                                 for r in runs])),
+            "k1_err": float(np.median([abs(r["k1_err"]) for r in runs])),
+            "k2_err": float(np.median([abs(r["k2_err"]) for r in runs])),
+        })
+    return rows
+
+
+def k1_k2_ridge(noise=0.005, n_views=8, seeds=range(3)):
+    """The trade-off: with a mild distortion, what the fit does to k1 and k2 together."""
+    rows = []
+    for s in seeds:
+        r = one(noise=noise, n_views=n_views, seed=s)
+        if r["ok"]:
+            rows.append({"seed": s, "k1": r["dist"][0], "k2": r["dist"][1],
+                         "rms_px": r["rms_px"], "focal_err_px": 0.5 * (abs(r["fx_err_px"])
+                                                                      + abs(r["fy_err_px"]))})
+    return rows
+
+
+def to_markdown(rep):
+    """The README tables, from the same dictionary that goes into results/."""
+    lines = ["Calibrated from rendered views, scored against the camera they were rendered with.",
+             "True camera: fx = %.0f, fy = %.0f, cx = %.0f, cy = %.0f, k1 = %.2f, k2 = %.2f."
+             % (TRUE_K[0, 0], TRUE_K[1, 1], TRUE_K[0, 2], TRUE_K[1, 2], TRUE_DIST[0], TRUE_DIST[1]),
+             ""]
+    if rep.get("noise"):
+        lines += ["| read noise (rms) | views | rms reprojection | focal error | principal point error | k1 | k2 |",
+                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        for r in rep["noise"]:
+            if not r.get("runs"):
+                continue
+            lines.append("| %.3f | %d | %.3f px | %.2f px | %.2f px | %.4f | %.4f |"
+                         % (r["noise"], rep.get("noise_views", 12), r["rms_px"], r["focal_err_px"],
+                            r["principal_err_px"], r["k1"], r["k2"]))
+        lines.append("")
+    if rep.get("views"):
+        lines += ["| views | focal error | principal point error | k1 error | k2 error |",
+                  "| --- | --- | --- | --- | --- |"]
+        for r in rep["views"]:
+            if not r.get("runs"):
+                continue
+            lines.append("| %d | %.2f px | %.2f px | %.4f | %.4f |"
+                         % (r["views"], r["focal_err_px"], r["principal_err_px"],
+                            r["k1_err"], r["k2_err"]))
+        lines.append("")
+    return "\n".join(lines)

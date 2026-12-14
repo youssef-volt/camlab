@@ -1,0 +1,131 @@
+"""Runnable without pytest: python3 tests/test_camlab.py"""
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from camlab import bench, calibrate as cb, detect as dt, pinhole, render as rd
+
+fails = []
+
+
+def check(name, cond, detail=""):
+    if cond:
+        print("ok   " + name)
+    else:
+        print("FAIL " + name + ("" if not detail else "  -> %r" % (detail,)))
+        fails.append(name)
+
+
+K_TRUE = pinhole.camera_matrix(700.0, 700.0, 320.0, 240.0)
+D_TRUE = (0.12, -0.04, 0.0008, -0.0006)
+BOARD = (9, 6, 0.025)
+
+
+def one_view(k=3, noise=0.0, supersample=4):
+    views = rd.default_views()
+    v = views[k]
+    nx, ny, square = BOARD
+    img = rd.render(K_TRUE, D_TRUE, v["R"], v["t"], nx, ny, square, (640, 480),
+                    supersample=supersample)
+    if noise:
+        img = rd.add_noise(img, noise, seed=k)
+    return img, v
+
+
+# --- the camera model -------------------------------------------------------------------
+
+uv = np.array([[0.1, 0.2], [-0.3, 0.05], [0.0, 0.0], [0.45, -0.4]])
+round_trip = pinhole.undistort(pinhole.distort(uv, D_TRUE), D_TRUE)
+check("the distortion inverts to 1e-12", np.max(np.abs(round_trip - uv)) < 1e-12,
+      np.max(np.abs(round_trip - uv)))
+
+zero = pinhole.distort(uv, (0.0, 0.0, 0.0, 0.0))
+check("zero distortion is the identity", np.allclose(zero, uv), np.max(np.abs(zero - uv)))
+
+R = pinhole.rodrigues(np.array([0.2, -0.3, 0.4]))
+check("rodrigues round trips", np.allclose(pinhole.rodrigues(cb.rotation_vector(R)), R))
+
+# --- the renderer agrees with the projector ----------------------------------------------
+
+img, v = one_view()
+corners = rd.board_corners(*BOARD)
+px, front = pinhole.project(corners, K_TRUE, D_TRUE, v["R"], v["t"])
+check("every board corner is in front of the camera", bool(np.all(front)), front.sum())
+
+# a corner sits where four squares meet: the four diagonal neighbours must alternate dark/light
+diag = 0.5 * BOARD[2]
+alt = []
+for s in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+    p = np.array([[corners[10, 0] + s[0] * diag, corners[10, 1] + s[1] * diag, 0.0]])
+    q, _ = pinhole.project(p, K_TRUE, D_TRUE, v["R"], v["t"])
+    alt.append(float(img[int(q[0, 1]), int(q[0, 0])]))
+check("the renderer and the projector agree on which squares are dark",
+      len({round(a, 2) for a in alt}) == 2, alt)
+
+# --- the detector ------------------------------------------------------------------------
+
+pts = dt.find_corners(img)
+check("the detector finds at least the 54 board corners", len(pts) >= 54, len(pts))
+grid, mask = dt.lattice(pts, BOARD[0], BOARD[1])
+check("the lattice labels all 54 corners", grid is not None and mask.sum() == 54,
+      None if mask is None else int(mask.sum()))
+
+ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+ref = np.where(np.isfinite(ref), ref, 0.0)
+err = np.linalg.norm(ref[mask.reshape(-1)][:, None, :] - px[None, :, :], axis=2).min(axis=1)
+check("corners land within 0.25 px of the truth", np.median(err) < 0.25 and err.max() < 0.6,
+      (float(np.median(err)), float(err.max())))
+
+# dropping corners must not sink the view: the mask says what was found
+drop = np.ones(len(pts), dtype=bool)
+for k in (3, 7, 11, 20, 33):
+    d = np.linalg.norm(pts - pts[k], axis=1)
+    drop &= d > 1.0
+grid2, mask2 = dt.lattice(pts[drop], BOARD[0], BOARD[1])
+check("a view missing corners still labels the rest",
+      grid2 is not None and 0.75 * 54 <= mask2.sum() < 54,
+      None if mask2 is None else int(mask2.sum()))
+
+# --- the calibration ---------------------------------------------------------------------
+
+pxs, masks, corner_err = bench.observe(K_TRUE, D_TRUE, rd.default_views(n=6), supersample=4)
+check("six rendered views are all usable", len(pxs) == 6, len(pxs))
+check("corner error is under a fifth of a pixel", max(corner_err) < 0.2, max(corner_err))
+
+board_xy = corners[:, :2]
+res = cb.calibrate(board_xy, pxs, masks)
+check("the calibration converges below 0.2 px rms", res["rms_px"] < 0.2, res["rms_px"])
+check("the focal length is recovered within 4 px",
+      abs(res["K"][0, 0] - 700.0) < 4.0 and abs(res["K"][1, 1] - 700.0) < 4.0,
+      (res["K"][0, 0], res["K"][1, 1]))
+check("the principal point is recovered within 4 px",
+      abs(res["K"][0, 2] - 320.0) < 4.0 and abs(res["K"][1, 2] - 240.0) < 4.0,
+      (res["K"][0, 2], res["K"][1, 2]))
+check("k1 is recovered within 0.03", abs(res["dist"][0] - D_TRUE[0]) < 0.03, res["dist"][0])
+
+# the closed form alone is worse than the joint refinement, which is the reason for the fit
+check("the joint fit beats the closed form on the focal length",
+      abs(res["K"][0, 0] - 700.0) <= abs(res["K_closed_form"][0, 0] - 700.0) + 1e-9,
+      (res["K"][0, 0], res["K_closed_form"][0, 0]))
+
+# --- what the bench reports --------------------------------------------------------------
+
+rep = bench.one(noise=0.0, n_views=6, seed=0)
+check("the bench scores one setup and finds it", rep.get("ok") and rep["views_used"] == 6, rep.get("error"))
+check("a clean setup has a small focal error", rep["focal_err_px"] < 6.0, rep["focal_err_px"])
+md = bench.to_markdown({"noise_views": 6,
+                        "noise": [{"noise": 0.0, "runs": 2, "rms_px": 0.1, "focal_err_px": 1.0,
+                                   "principal_err_px": 1.0, "k1": 0.12, "k2": -0.04}],
+                        "views": [{"views": 6, "runs": 2, "focal_err_px": 1.0,
+                                   "principal_err_px": 1.0, "k1_err": 0.01, "k2_err": 0.02}]})
+check("the markdown carries both table headers",
+      "read noise" in md and "focal error" in md and "| views |" in md, md[:60])
+
+print()
+if fails:
+    print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
+    sys.exit(1)
+print("all tests passed")

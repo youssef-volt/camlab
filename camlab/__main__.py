@@ -1,0 +1,157 @@
+"""Command line: render a board, detect its corners, calibrate, or run the whole benchmark."""
+import argparse
+import json
+import os
+
+import numpy as np
+
+from . import bench, calibrate as cb, detect as dt, pinhole, render as rd
+
+
+def cmd_render(args):
+    """Write a rendered view as a PNG, with the true corners drawn on it."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    K = bench.TRUE_K
+    dist = bench.TRUE_DIST
+    views = rd.default_views(n=max(args.view + 1, 1))
+    v = views[args.view]
+    nx, ny, square = bench.BOARD
+    img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, bench.SIZE,
+                    supersample=args.supersample)
+    corners = rd.board_corners(nx, ny, square)
+    px, _ = pinhole.project(corners, K, dist, v["R"], v["t"])
+    os.makedirs(args.out, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(6.4, 4.8))
+    ax.imshow(img, cmap="gray", vmin=0.0, vmax=1.0)
+    ax.plot(px[:, 0], px[:, 1], "r+", ms=6, mew=0.8)
+    ax.set_axis_off()
+    path = os.path.join(args.out, "view_%02d.png" % args.view)
+    fig.tight_layout(pad=0.1)
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+    print("wrote %s, %d corners in view" % (path, len(px)))
+    return path
+
+
+def cmd_detect(args):
+    """Detect and label the corners of one rendered view, and report the residual."""
+    K = bench.TRUE_K
+    dist = bench.TRUE_DIST
+    nx, ny, square = bench.BOARD
+    views = rd.default_views(n=max(args.view + 1, 1))
+    v = views[args.view]
+    img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, bench.SIZE,
+                    supersample=args.supersample)
+    pts = dt.find_corners(img)
+    grid, mask = dt.lattice(pts, nx, ny)
+    if grid is None:
+        print("the lattice step could not label this view")
+        return None
+    ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+    ref = np.where(np.isfinite(ref), ref, 0.0)
+    truth, _ = pinhole.project(rd.board_corners(nx, ny, square), K, dist, v["R"], v["t"])
+    err = np.linalg.norm(ref[mask.reshape(-1)] - truth[mask.reshape(-1)], axis=1)
+    out = {"view": args.view, "detected": int(len(pts)), "labelled": int(mask.sum()),
+           "median_err_px": float(np.median(err)), "max_err_px": float(err.max())}
+    if args.json:
+        print(json.dumps(out, indent=1))
+        return out
+    print("view %d: %d detections, %d labelled of %d" % (args.view, len(pts), mask.sum(),
+                                                         nx * ny))
+    print("corner error against the truth: median %.3f px, worst %.3f px"
+          % (out["median_err_px"], out["max_err_px"]))
+    return out
+
+
+def cmd_calibrate(args):
+    """Calibrate from rendered views and print the recovered camera next to the true one."""
+    rep = bench.one(noise=args.noise, n_views=args.views, seed=args.seed)
+    if not rep.get("ok"):
+        print("calibration failed: %s" % rep.get("error", "not enough usable views"))
+        return rep
+    K, dist = bench.TRUE_K, bench.TRUE_DIST
+    if args.json:
+        print(json.dumps(rep, indent=1))
+        return rep
+    print("views used        %d of %d rendered" % (rep["views_used"], args.views))
+    print("reprojection rms  %.3f px" % rep["rms_px"])
+    print("")
+    print("        true      found     error")
+    print("fx  %8.2f  %8.2f  %+7.2f px" % (K[0, 0], rep["fx"], rep["fx_err_px"]))
+    print("fy  %8.2f  %8.2f  %+7.2f px" % (K[1, 1], rep["fy"], rep["fy_err_px"]))
+    print("cx  %8.2f  %8.2f  %+7.2f px" % (K[0, 2], rep["cx"], rep["cx_err_px"]))
+    print("cy  %8.2f  %8.2f  %+7.2f px" % (K[1, 2], rep["cy"], rep["cy_err_px"]))
+    print("k1  %8.4f  %8.4f  %+7.4f" % (dist[0], rep["dist"][0], rep["dist"][0] - dist[0]))
+    print("k2  %8.4f  %8.4f  %+7.4f" % (dist[1], rep["dist"][1], rep["dist"][1] - dist[1]))
+    print("p1  %8.4f  %8.4f  %+7.4f" % (dist[2], rep["dist"][2], rep["dist"][2] - dist[2]))
+    print("p2  %8.4f  %8.4f  %+7.4f" % (dist[3], rep["dist"][3], rep["dist"][3] - dist[3]))
+    return rep
+
+
+def cmd_bench(args):
+    """Every table in the README, written to results/ and printed."""
+    os.makedirs(args.out, exist_ok=True)
+    path = os.path.join(args.out, "calibration.json")
+    rep = {}
+    if os.path.exists(path):
+        with open(path) as fh:
+            rep = json.load(fh)          # a run with --only keeps the sections it did not redo
+    rep["settings"] = {"true_K": bench.TRUE_K.tolist(), "true_dist": list(bench.TRUE_DIST),
+                       "size": list(bench.SIZE), "board": list(bench.BOARD)}
+    seeds = tuple(range(args.seeds))
+    if not args.only or "noise" in args.only:
+        rep["noise"] = bench.noise_sweep(n_views=args.views, seeds=seeds)
+        rep["noise_views"] = args.views
+        rep["noise_seeds"] = len(seeds)
+    if not args.only or "views" in args.only:
+        rep["views"] = bench.views_sweep(seeds=seeds)
+        rep["views_seeds"] = len(seeds)
+    if not args.only or "ridge" in args.only:
+        rep["ridge"] = bench.k1_k2_ridge(n_views=args.views, seeds=seeds)
+    with open(path, "w") as fh:
+        json.dump(rep, fh, indent=1)
+    md = bench.to_markdown(rep)
+    with open(os.path.join(args.out, "calibration.md"), "w") as fh:
+        fh.write(md + "\n")
+    print(md)
+    return rep
+
+
+def main():
+    p = argparse.ArgumentParser(prog="camlab")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("render", help="render one view of the board to results/")
+    r.add_argument("--view", type=int, default=0)
+    r.add_argument("--supersample", type=int, default=4)
+    r.add_argument("--out", default="results")
+    r.set_defaults(func=cmd_render)
+
+    d = sub.add_parser("detect", help="detect and label the corners of one view")
+    d.add_argument("--view", type=int, default=0)
+    d.add_argument("--supersample", type=int, default=4)
+    d.add_argument("--json", action="store_true")
+    d.set_defaults(func=cmd_detect)
+
+    c = sub.add_parser("calibrate", help="calibrate from rendered views and score the result")
+    c.add_argument("--views", type=int, default=12)
+    c.add_argument("--noise", type=float, default=0.005)
+    c.add_argument("--seed", type=int, default=0)
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(func=cmd_calibrate)
+
+    b = sub.add_parser("bench", help="every table in the README, into results/")
+    b.add_argument("--out", default="results")
+    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge"])
+    b.add_argument("--seeds", type=int, default=3, help="seeds per row, starting at 0")
+    b.add_argument("--views", type=int, default=8, help="views per calibration in the sweeps")
+    b.set_defaults(func=cmd_bench)
+
+    args = p.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

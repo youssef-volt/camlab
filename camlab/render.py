@@ -1,0 +1,108 @@
+"""Render a checkerboard through the camera, so that ground truth is known exactly.
+
+This is a renderer by inverse mapping, not by rasterising polygons: for every pixel,
+invert the distortion to get a ray, intersect that ray with the board plane, and ask
+which square of the board it landed on. The result is exact for the model in
+`pinhole.py` - the only approximation is the supersampling, which is there to keep
+the edges from aliasing into the corner detector.
+
+The point is not pretty pictures. It is that the calibration that follows can be
+scored against the camera it was rendered with, instead of against a claim.
+"""
+import numpy as np
+
+from . import pinhole
+
+
+def board_corners(nx, ny, square_m):
+    """Inner-corner grid of a checkerboard in its own frame, z = 0.
+
+    The pattern is (nx + 1) by (ny + 1) squares, so the nx by ny corners that are worth
+    using are the ones interior to it, at whole multiples of the square size starting at
+    one. A corner on the edge of the printed pattern is an L junction, not a saddle, and
+    a detector that claims to find it is finding something else.
+    """
+    xs, ys = np.meshgrid((np.arange(nx) + 1) * square_m, (np.arange(ny) + 1) * square_m)
+    pts = np.stack([xs.ravel(), ys.ravel(), np.zeros(nx * ny)], axis=1)
+    return pts
+
+
+def look_at(eye, target, up=(0.0, 1.0, 0.0)):
+    """World-to-camera rotation and translation for a camera at `eye` looking at `target`.
+
+    The up vector must not be parallel to the view direction: a camera looking straight
+    down at a board whose up is +z has no defined roll, and the basis below degenerates.
+    """
+    eye = np.asarray(eye, dtype=float)
+    target = np.asarray(target, dtype=float)
+    forward = target - eye
+    forward = forward / np.linalg.norm(forward)
+    up = np.asarray(up, dtype=float)
+    right = np.cross(forward, up)
+    right = right / np.linalg.norm(right)
+    down = np.cross(forward, right)
+    # camera looks along +z, x right, y down
+    R = np.stack([right, down, forward], axis=0)
+    t = -R @ eye
+    return R, t
+
+
+def render(K, dist, R, t, nx, ny, square_m, size, supersample=2, background=0.35):
+    """Render one view. Returns a float image in [0, 1], rows first (v, u)."""
+    width, height = size
+    ss = int(supersample)
+    us = (np.arange(width * ss) + 0.5) / ss
+    vs = (np.arange(height * ss) + 0.5) / ss
+    uu, vv = np.meshgrid(us, vs)
+    uv_d = np.stack([(uu - K[0, 2]) / K[0, 0], (vv - K[1, 2]) / K[1, 1]], axis=-1)
+    uv = pinhole.undistort(uv_d, dist)
+    rays = np.stack([uv[..., 0], uv[..., 1], np.ones_like(uv[..., 0])], axis=-1)
+    Rinv = R.T
+    dirs = rays @ Rinv.T
+    origin = -Rinv @ t
+    dz = dirs[..., 2]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s = -origin[2] / dz
+    hit = np.isfinite(s) & (s > 0)
+    px = origin[None, None, 0] + s * dirs[..., 0]
+    py = origin[None, None, 1] + s * dirs[..., 1]
+    ix = np.floor(px / square_m).astype(np.int64)
+    iy = np.floor(py / square_m).astype(np.int64)
+    on_pattern = hit & (ix >= 0) & (ix <= nx) & (iy >= 0) & (iy <= ny)
+    # a quiet white border around the pattern, the way a printed target is made
+    margin = 0.5 * square_m
+    on_paper = hit & (px >= -margin) & (px <= (nx + 1) * square_m + margin) & \
+        (py >= -margin) & (py <= (ny + 1) * square_m + margin)
+    dark = ((ix + iy) % 2) == 0
+    img = np.where(on_pattern & dark, 0.08,
+                   np.where(on_pattern, 0.92, np.where(on_paper, 0.92, background)))
+    if ss > 1:
+        img = img.reshape(height, ss, width, ss).mean(axis=(1, 3))
+    return img
+
+
+def add_noise(img, sigma=0.0, seed=0):
+    """Gaussian read noise, the only noise this renderer has."""
+    if sigma <= 0:
+        return img.copy()
+    rng = np.random.default_rng(seed)
+    return np.clip(img + rng.normal(0.0, sigma, img.shape), 0.0, 1.0)
+
+
+def default_views(nx=9, ny=6, square_m=0.025, n=12, seed=7):
+    """A ring of poses around the board, the way a hand-held calibration sweeps it.
+
+    The poses are not random: the tilt is bounded so that neighbouring corners stay
+    neighbours in the image, which is the assumption the lattice ordering makes.
+    """
+    rng = np.random.default_rng(seed)
+    cx, cy = (nx * square_m) / 2.0, (ny * square_m) / 2.0
+    target = np.array([cx, cy, 0.0])
+    views = []
+    for k in range(n):
+        ang = 2.0 * np.pi * k / n
+        r = 0.10 + 0.07 * rng.random()
+        eye = target + np.array([r * np.cos(ang), r * np.sin(ang), 0.36 + 0.06 * rng.random()])
+        R, t = look_at(eye, target)
+        views.append({"R": R, "t": t, "eye": eye})
+    return views
