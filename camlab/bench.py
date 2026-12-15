@@ -157,3 +157,36 @@ def to_markdown(rep):
                             r["k1_err"], r["k2_err"]))
         lines.append("")
     return "\n".join(lines)
+
+def render_sweep(supersamples=(2, 4, 8), board=BOARD, view_index=3, seed=0):
+    """How much of the corner error is the renderer's own quantisation.
+
+    The renderer supersamples, so an edge lands on a 1/supersample pixel grid. If that is what
+    limits the corner accuracy, the error should fall as the supersampling rises. This runs at half
+    the headline resolution because eight samples per pixel of a 640 by 480 image does not fit in
+    memory here: the number that matters is the trend, not the absolute level.
+    """
+    half = (SIZE[0] // 2, SIZE[1] // 2)
+    K = pinhole.camera_matrix(TRUE_K[0, 0] / 2.0, TRUE_K[1, 1] / 2.0,
+                              TRUE_K[0, 2] / 2.0, TRUE_K[1, 2] / 2.0)
+    nx, ny, square = board
+    corners = rd.board_corners(nx, ny, square)
+    v = rd.default_views(n=view_index + 1, seed=seed + 7)[view_index]
+    truth, _ = pinhole.project(corners, K, TRUE_DIST, v["R"], v["t"])
+    rows = []
+    for ss in supersamples:
+        img = rd.render(K, TRUE_DIST, v["R"], v["t"], nx, ny, square, half, supersample=ss)
+        pts = dt.find_corners(img)
+        grid, mask = dt.lattice(pts, nx, ny)
+        if grid is None:
+            rows.append({"supersample": ss, "labelled": 0})
+            continue
+        ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+        flat = mask.reshape(-1)
+        got = np.where(np.isfinite(ref), ref, 0.0)[flat]
+        d = np.linalg.norm(got[:, None, :] - truth[None, :, :], axis=2).min(axis=1)
+        rows.append({"supersample": ss, "labelled": int(flat.sum()),
+                     "median_px": float(np.median(d)),
+                     "p90_px": float(np.percentile(d, 90)),
+                     "max_px": float(d.max())})
+    return rows

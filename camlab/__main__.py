@@ -108,6 +108,8 @@ def cmd_bench(args):
     if not args.only or "views" in args.only:
         rep["views"] = bench.views_sweep(seeds=seeds)
         rep["views_seeds"] = len(seeds)
+    if not args.only or "render" in args.only:
+        rep["render"] = bench.render_sweep()
     if not args.only or "ridge" in args.only:
         rep["ridge"] = bench.k1_k2_ridge(n_views=args.views, seeds=seeds)
     with open(path, "w") as fh:
@@ -144,7 +146,7 @@ def main():
 
     b = sub.add_parser("bench", help="every table in the README, into results/")
     b.add_argument("--out", default="results")
-    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge"])
+    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render"])
     b.add_argument("--seeds", type=int, default=3, help="seeds per row, starting at 0")
     b.add_argument("--views", type=int, default=8, help="views per calibration in the sweeps")
     b.set_defaults(func=cmd_bench)

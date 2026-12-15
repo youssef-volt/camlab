@@ -124,6 +124,27 @@ md = bench.to_markdown({"noise_views": 6,
 check("the markdown carries both table headers",
       "read noise" in md and "focal error" in md and "| views |" in md, md[:60])
 
+# the renderer's own grid is where the corner accuracy comes from: check the trend
+_render = bench.render_sweep(supersamples=(2, 4))
+check("supersampling finds the whole board both times",
+      all(r["labelled"] == 54 for r in _render), [r["labelled"] for r in _render])
+check("the corner error falls when the renderer is sharper",
+      _render[0]["median_px"] > _render[1]["median_px"] and _render[0]["p90_px"] > _render[1]["p90_px"],
+      [(r["median_px"], r["p90_px"]) for r in _render])
+
+import json as _json
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(_root, "results", "calibration.json")) as _fh:
+    _rep = _json.load(_fh)
+_rows = _rep.get("render") or []
+_text = open(os.path.join(_root, "README.md")).read()
+check("the committed render sweep has three rows", len(_rows) == 3, len(_rows))
+check("the README quotes the render sweep it measured",
+      all(("| %d | %.3f px | %.3f px | %.3f px |" % (r["supersample"], r["median_px"],
+                                                     r["p90_px"], r["max_px"])) in _text
+          for r in _rows),
+      [(r["supersample"], r["median_px"]) for r in _rows])
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
