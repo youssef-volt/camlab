@@ -16,7 +16,8 @@ SIZE = (640, 480)
 BOARD = (9, 6, 0.025)
 
 
-def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE):
+def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE,
+            diag=False):
     """Render the views and detect the corners: the input side of the pipeline.
 
     The corner error is measured against the nearest true corner rather than against the
@@ -26,13 +27,14 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
     """
     nx, ny, square = board
     truth_all = rd.board_corners(nx, ny, square)
-    out_px, out_mask, out_err = [], [], []
+    out_px, out_mask, out_err, n_detected = [], [], [], []
     rng = np.random.default_rng(seed)
     for k, v in enumerate(views):
         img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
         if noise > 0:
             img = rd.add_noise(img, noise, seed=seed * 1000 + k)
         pts = dt.find_corners(img)
+        n_detected.append(len(pts))
         grid, mask = dt.lattice(pts, nx, ny)
         if grid is None:
             continue
@@ -45,14 +47,20 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
         out_px.append(ref)
         out_mask.append(flat)
         out_err.append(float(np.median(d)))
+    if diag:
+        return out_px, out_mask, out_err, n_detected
     return out_px, out_mask, out_err
 
 
-def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, **kw):
-    """Calibrate one synthetic setup and score it against the truth."""
+def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, **kw):
+    """Calibrate one synthetic setup and score it against the truth.
+
+    ``views`` overrides the default ring, which is how ``tilt_sweep`` scores a steeper one.
+    """
     K = TRUE_K if K is None else K
     dist = TRUE_DIST if dist is None else dist
-    views = rd.default_views(n=n_views, seed=seed + 7)
+    if views is None:
+        views = rd.default_views(n=n_views, seed=seed + 7)
     pxs, masks, corner_err = observe(K, dist, views, noise=noise, seed=seed, **kw)
     board_xy = rd.board_corners(BOARD[0], BOARD[1], BOARD[2])[:, :2]
     if len(pxs) < 4:
@@ -146,6 +154,17 @@ def to_markdown(rep):
                          % (r["noise"], rep.get("noise_views", 12), r["rms_px"], r["focal_err_px"],
                             r["principal_err_px"], r["k1"], r["k2"]))
         lines.append("")
+    if rep.get("tilt"):
+        lines += ["| tilt from straight down | views labelled | corners found | corners used | corner error |",
+                  "| --- | --- | --- | --- | --- |"]
+        for r in rep["tilt"]:
+            lines.append("| %d deg | %d of %d | %.0f of %d | %.0f | %s |"
+                         % (r["tilt_deg"], r["views_labelled"], r["views"],
+                            r["corners_detected_median"], r["corners_wanted"],
+                            r["corners_used_median"],
+                            "%.3f px" % r["corner_median_px"] if r["corner_median_px"] is not None
+                            else "none"))
+        lines.append("")
     if rep.get("views"):
         lines += ["| views | focal error | principal point error | k1 error | k2 error |",
                   "| --- | --- | --- | --- | --- |"]
@@ -157,6 +176,41 @@ def to_markdown(rep):
                             r["k1_err"], r["k2_err"]))
         lines.append("")
     return "\n".join(lines)
+
+def tilt_sweep(tilts_deg=(20, 30, 35, 40, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
+    """Where the lattice's own assumption breaks, measured rather than asserted.
+
+    The labelling grows the corner grid outwards from a seed, so it assumes a corner's neighbours in
+    the image are its neighbours on the board. A steeply tilted view can break that. This walks the
+    tilt with the distance to the board held fixed and reports how many views come back with a full
+    grid, how many corners the detector found before the lattice ran, and the error of the corners
+    that were labelled. There is no calibration column on purpose: every view here is at the same
+    tilt, and a focal length fitted to one tilt is not a focal length.
+    """
+    rows = []
+    nx, ny, _ = BOARD
+    want = nx * ny
+    for tilt in tilts_deg:
+        labelled, found, corner_err, used = [], [], [], []
+        for seed in seeds:
+            views = rd.tilt_views(tilt_deg=tilt, n=n_views, seed=seed + 7)
+            pxs, masks, err, detected = observe(TRUE_K, TRUE_DIST, views, noise=noise, seed=seed,
+                                                diag=True)
+            labelled.append(len(pxs))
+            found += detected
+            corner_err += err
+            used += [int(np.sum(m)) for m in masks]
+        rows.append({
+            "tilt_deg": tilt,
+            "views": n_views * len(seeds),
+            "views_labelled": int(sum(labelled)),
+            "corners_detected_median": float(np.median(found)) if found else 0.0,
+            "corners_wanted": want,
+            "corners_used_median": float(np.median(used)) if used else 0.0,
+            "corner_median_px": float(np.median(corner_err)) if corner_err else None,
+        })
+    return rows
+
 
 def render_sweep(supersamples=(2, 4, 8), board=BOARD, view_index=3, seed=0):
     """How much of the corner error is the renderer's own quantisation.

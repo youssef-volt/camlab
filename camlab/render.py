@@ -89,6 +89,30 @@ def add_noise(img, sigma=0.0, seed=0):
     return np.clip(img + rng.normal(0.0, sigma, img.shape), 0.0, 1.0)
 
 
+def tilt_views(tilt_deg=21.0, nx=9, ny=6, square_m=0.025, n=8, seed=7, distance=0.45):
+    """A ring of poses at a chosen tilt, for measuring where the lattice stops working.
+
+    ``tilt_deg`` is the angle between the board normal and the line to the camera: zero is straight
+    down at the board, ninety is level with it. ``default_views`` builds a ring at about 21 degrees;
+    this builds one at any angle, holding the distance to the board centre fixed so the board stays
+    in the frame while the view gets more oblique.
+    """
+    rng = np.random.default_rng(seed)
+    cx, cy = (nx * square_m) / 2.0, (ny * square_m) / 2.0
+    target = np.array([cx, cy, 0.0])
+    th = np.deg2rad(tilt_deg)
+    views = []
+    for k in range(n):
+        ang = 2.0 * np.pi * k / n
+        d = distance * (0.94 + 0.12 * rng.random())
+        eye = target + np.array([d * np.sin(th) * np.cos(ang),
+                                 d * np.sin(th) * np.sin(ang),
+                                 d * np.cos(th)])
+        R, t = look_at(eye, target)
+        views.append({"R": R, "t": t, "eye": eye})
+    return views
+
+
 def default_views(nx=9, ny=6, square_m=0.025, n=12, seed=7):
     """A ring of poses around the board, the way a hand-held calibration sweeps it.
 

@@ -7,6 +7,15 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.005 | 8 | 0.097 px | 0.72 px | 0.45 px | 0.1221 | -0.0930 |
 | 0.020 | 8 | 0.098 px | 0.85 px | 0.51 px | 0.1203 | -0.0805 |
 
+| tilt from straight down | views labelled | corners found | corners used | corner error |
+| --- | --- | --- | --- | --- |
+| 20 deg | 16 of 16 | 54 of 54 | 54 | 0.114 px |
+| 30 deg | 16 of 16 | 54 of 54 | 54 | 0.095 px |
+| 35 deg | 16 of 16 | 53 of 54 | 50 | 0.104 px |
+| 40 deg | 15 of 16 | 52 of 54 | 48 | 0.094 px |
+| 45 deg | 16 of 16 | 50 of 54 | 48 | 0.106 px |
+| 50 deg | 9 of 16 | 49 of 54 | 48 | 0.127 px |
+
 | views | focal error | principal point error | k1 error | k2 error |
 | --- | --- | --- | --- | --- |
 | 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |

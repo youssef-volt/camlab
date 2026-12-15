@@ -145,6 +145,27 @@ check("the README quotes the render sweep it measured",
           for r in _rows),
       [(r["supersample"], r["median_px"]) for r in _rows])
 
+# the tilt sweep: the README table is the committed file, and the claim it makes is the one measured
+_tilt = _rep.get("tilt") or []
+check("the committed tilt sweep has six tilts", len(_tilt) == 6, len(_tilt))
+check("the README tilt table matches the committed sweep",
+      all(("| %d deg | %d of %d | %.0f of %d | %.0f | %.3f px |"
+           % (r["tilt_deg"], r["views_labelled"], r["views"], r["corners_detected_median"],
+              r["corners_wanted"], r["corners_used_median"], r["corner_median_px"])) in _text
+          for r in _tilt),
+      [(r["tilt_deg"], r["views_labelled"]) for r in _tilt])
+_by_tilt = {r["tilt_deg"]: r for r in _tilt}
+check("every view labels at 20 and 45 degrees, and most fail at 50",
+      _by_tilt[20]["views_labelled"] == _by_tilt[20]["views"]
+      and _by_tilt[45]["views_labelled"] == _by_tilt[45]["views"]
+      and _by_tilt[50]["views_labelled"] < 0.7 * _by_tilt[50]["views"],
+      [(r["tilt_deg"], r["views_labelled"]) for r in _tilt])
+check("and the detector, not the ordering, is what survives at 50 degrees",
+      _by_tilt[50]["corners_detected_median"] > 0.85 * _by_tilt[50]["corners_wanted"],
+      _by_tilt[50]["corners_detected_median"])
+check("the README says where the break is", "about 40 degrees" in _text
+      and "9 of 16 at" in _text)
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))

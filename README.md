@@ -100,6 +100,40 @@ The practical consequences, which is what the section is for:
 - A single calibration run cannot tell you which case you are in. The ridge needs more than one seed,
   which is why `bench.k1_k2_ridge` runs several and prints the rms beside each answer.
 
+### Where the lattice stops working
+
+The detector finds corners; the lattice decides which corner of the board each one is. It grows the
+grid outwards from a seed, so it assumes a corner's neighbours in the image are its neighbours on the
+board, and a steeply tilted view is where that stops being true. Every view above is at about 20
+degrees off straight down, which is the tilt a hand-held sweep naturally uses. `bench.tilt_sweep`
+walks the tilt instead, holding the distance to the board fixed:
+
+```bash
+python3 -m camlab bench --only tilt
+```
+```
+| tilt from straight down | views labelled | corners found | corners used | corner error |
+| --- | --- | --- | --- | --- |
+| 20 deg | 16 of 16 | 54 of 54 | 54 | 0.114 px |
+| 30 deg | 16 of 16 | 54 of 54 | 54 | 0.095 px |
+| 35 deg | 16 of 16 | 53 of 54 | 50 | 0.104 px |
+| 40 deg | 15 of 16 | 52 of 54 | 48 | 0.094 px |
+| 45 deg | 16 of 16 | 50 of 54 | 48 | 0.106 px |
+| 50 deg | 9 of 16 | 49 of 54 | 48 | 0.127 px |
+```
+
+Two things are worth reading off it. The detector keeps finding almost the whole board at 50 degrees,
+49 of the 54 corners, and the error of the ones it finds barely moves: 0.114 px at 20 degrees and
+0.127 at 50. What fails is the ordering. At 50 degrees seven of sixteen views come back with no grid
+at all, and the ones that do are missing the corners furthest from the camera. So the ceiling belongs
+to the lattice rather than the detector, and it is not gradual: 45 degrees still labels every view,
+50 loses half of them.
+
+The practical answer is about 40 degrees. Past that, either take more views at a gentler tilt or
+replace the growth with a projective ordering that knows the board's geometry. The corners used column
+also shows the milder version of the same thing: from 35 degrees on, the lattice drops a few corners
+even in the views it does label, 48 to 50 of 54.
+
 ## Limits
 
 - **No real lens.** The camera is a model. There is no rolling shutter, no vignetting, no chromatic
@@ -112,7 +146,9 @@ The practical consequences, which is what the section is for:
   that setting, not the detector's limit. A sharper renderer would show a sharper detector.
 - **Mild tilt by design.** The views are a ring around the board with the camera 36 to 42 cm above it.
   Strongly tilted views are what make the focal length well conditioned, and the lattice growth here
-  assumes neighbouring corners stay neighbours in the image, which a very oblique view breaks.
+  assumes neighbouring corners stay neighbours in the image, which a very oblique view breaks. The
+  break is measured in the table above: every view labels at 45 degrees off straight down, 9 of 16 at
+  50, while the detector still finds 49 of the 54 corners there.
 - **Four distortion terms.** k1, k2, p1, p2 and nothing else: no k3, no thin prism, no fisheye model.
   A wide-angle lens needs a different model and this one would fit it badly.
 - **The bench is small.** Three seeds per row, medians rather than distributions, and one board size.
@@ -126,6 +162,7 @@ python3 -m camlab bench --only noise
 python3 -m camlab bench --only views
 python3 -m camlab bench --only ridge
 python3 -m camlab bench --only render
+python3 -m camlab bench --only tilt
 
 # 2. one calibration, printed next to the true camera
 python3 -m camlab calibrate --views 8 --noise 0.005
@@ -152,6 +189,6 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  23 checks, no pytest
+tests/test_camlab.py  28 checks, no pytest
 tools/make_figures.py every figure, rebuilt from results/
 ```
