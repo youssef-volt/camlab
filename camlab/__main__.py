@@ -67,7 +67,8 @@ def cmd_detect(args):
 
 def cmd_calibrate(args):
     """Calibrate from rendered views and print the recovered camera next to the true one."""
-    rep = bench.one(noise=args.noise, n_views=args.views, seed=args.seed)
+    rep = bench.one(noise=args.noise, n_views=args.views, seed=args.seed,
+                    bad_view=args.bad_view, bad_jitter_px=args.bad_jitter)
     if not rep.get("ok"):
         print("calibration failed: %s" % rep.get("error", "not enough usable views"))
         return rep
@@ -87,6 +88,15 @@ def cmd_calibrate(args):
     print("k2  %8.4f  %8.4f  %+7.4f" % (dist[1], rep["dist"][1], rep["dist"][1] - dist[1]))
     print("p1  %8.4f  %8.4f  %+7.4f" % (dist[2], rep["dist"][2], rep["dist"][2] - dist[2]))
     print("p2  %8.4f  %8.4f  %+7.4f" % (dist[3], rep["dist"][3], rep["dist"][3] - dist[3]))
+    per = rep.get("view_rms_px") or []
+    if per:
+        worst = sorted(range(len(per)), key=lambda k: -per[k])[:3]
+        print("")
+        print("per-view reprojection rms, worst first")
+        for k in worst:
+            print("  view %-3d %6.3f px" % (k, per[k]))
+        print("  all %d views, median %.3f px, worst %.3f px"
+              % (len(per), sorted(per)[len(per) // 2], max(per)))
     return rep
 
 
@@ -143,6 +153,10 @@ def main():
     c.add_argument("--views", type=int, default=12)
     c.add_argument("--noise", type=float, default=0.005)
     c.add_argument("--seed", type=int, default=0)
+    c.add_argument("--bad-view", type=int, default=None,
+                   help="spoil one view on purpose: which one (0-based)")
+    c.add_argument("--bad-jitter", type=float, default=2.0,
+                   help="how far to scatter that view's corners, px rms (with --bad-view)")
     c.add_argument("--json", action="store_true")
     c.set_defaults(func=cmd_calibrate)
 

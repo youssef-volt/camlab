@@ -124,7 +124,11 @@ def _residuals(params, board, views):
 
 
 def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False):
-    """Gauss-Newton on the reprojection error over intrinsics, distortion and every pose."""
+    """Gauss-Newton on the reprojection error over intrinsics, distortion and every pose.
+
+    Returns the fitted camera and, beside the overall rms, one rms per view: a single bad image is
+    what usually spoils a real calibration, and the overall number cannot tell you which one it was.
+    """
     params = np.concatenate([[K0[0, 0], K0[1, 1], K0[0, 2], K0[1, 2]], np.asarray(dist0, dtype=float)])
     for pixels, mask, (rvec, t) in views:
         params = np.concatenate([params, rvec, t])
@@ -165,8 +169,15 @@ def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False):
     for k, (pixels, mask, _) in enumerate(views):
         base = 8 + 6 * k
         out_views.append((pinhole.rodrigues(params[base:base + 3]), params[base + 3:base + 6]))
+    sizes = [2 * int(np.sum(mask)) for _, mask, _ in views]
+    per_view, start = [], 0
+    for size in sizes:
+        chunk = res[start:start + size]
+        start += size
+        per_view.append(float(np.sqrt(np.mean(chunk ** 2))) if size else 0.0)
     return {"K": K, "dist": params[4:8], "views": out_views,
-            "rms_px": float(np.sqrt(cost / len(res))), "params": params}
+            "rms_px": float(np.sqrt(cost / len(res))), "params": params,
+            "view_rms_px": per_view}
 
 
 def calibrate(board_xy, pixel_views, masks=None, K0=None, dist0=None):

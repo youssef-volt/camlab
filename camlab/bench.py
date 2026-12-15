@@ -17,13 +17,18 @@ BOARD = (9, 6, 0.025)
 
 
 def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE,
-            diag=False):
+            diag=False, bad_view=None, bad_jitter_px=0.0):
     """Render the views and detect the corners: the input side of the pipeline.
 
     The corner error is measured against the nearest true corner rather than against the
     corner with the same label, because the lattice labelling is only consistent inside a
     view: it may come back with the board turned or mirrored, which is a pose, not an
     error.
+
+    ``bad_view`` and ``bad_jitter_px`` spoil one view on purpose by scattering its corners, which is
+    what a bad image does to a calibration, and it is what the per-view residuals in ``calibrate``
+    are there to find. Scattering rather than shifting is the honest model: a whole-board shift is
+    absorbed by that view's pose and leaves no residual at all.
     """
     nx, ny, square = board
     truth_all = rd.board_corners(nx, ny, square)
@@ -40,6 +45,10 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
             continue
         ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
         ref = np.where(np.isfinite(ref), ref, 0.0)
+        if bad_view is not None and k == bad_view:
+            # a bad image: the corners are found but scattered, which is what a smudged target or a
+            # badly focused one looks like. A whole-board shift would not do: the pose absorbs it.
+            ref = ref + rng.normal(0.0, bad_jitter_px, ref.shape)
         truth_px, _ = pinhole.project(truth_all, K, dist, v["R"], v["t"])
         flat = mask.reshape(-1)
         got = ref[flat]
@@ -80,6 +89,7 @@ def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, **kw):
         "dist": res["dist"].tolist(),
         "k1_err": res["dist"][0] - dist[0], "k2_err": res["dist"][1] - dist[1],
         "corner_median_px": float(np.median(corner_err)) if corner_err else None,
+        "view_rms_px": res.get("view_rms_px"),
     }
 
 

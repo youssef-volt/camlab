@@ -100,6 +100,33 @@ The practical consequences, which is what the section is for:
 - A single calibration run cannot tell you which case you are in. The ridge needs more than one seed,
   which is why `bench.k1_k2_ridge` runs several and prints the rms beside each answer.
 
+### Which view is the bad one
+
+A calibration is usually spoiled by one image, and the overall rms cannot tell you which. `calibrate`
+prints the per-view reprojection rms beside the fit, worst first. To see it work, spoil one view on
+purpose:
+
+```bash
+python3 -m camlab calibrate --views 8 --noise 0.005 --bad-view 5 --bad-jitter 2.0
+```
+```
+per-view reprojection rms, worst first
+  view 5    1.897 px
+  view 4    0.128 px
+  view 6    0.126 px
+  all 8 views, median 0.122 px, worst 1.897 px
+```
+
+The bad view is fifteen times the next worst, and it is the one that was scattered. The fit pays for
+it: k2 goes from -0.037 to -0.142 against a true -0.04, so one bad image is enough to make the
+distortion coefficient meaningless while the focal length barely moves.
+
+Two details worth knowing. The jitter is scatter and not a shift, because a whole-board shift is
+absorbed by that view's pose and leaves no residual at all: a shifted board is a different pose, not a
+bad image, and no per-view number will catch it. And the per-view numbers are the same residuals the
+fit minimises, so the right next step is to drop the worst view and refit, which `calibrate` does not
+do for you.
+
 ### Where the lattice stops working
 
 The detector finds corners; the lattice decides which corner of the board each one is. It grows the
@@ -164,8 +191,10 @@ python3 -m camlab bench --only ridge
 python3 -m camlab bench --only render
 python3 -m camlab bench --only tilt
 
-# 2. one calibration, printed next to the true camera
+# 2. one calibration, printed next to the true camera, with the per-view residuals
 python3 -m camlab calibrate --views 8 --noise 0.005
+#    and the same with one view spoiled, to see the per-view table find it
+python3 -m camlab calibrate --views 8 --noise 0.005 --bad-view 5 --bad-jitter 2.0
 
 # 3. one view: what the detector finds, and how far it is from the truth
 python3 -m camlab detect --view 3
@@ -189,6 +218,6 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  28 checks, no pytest
+tests/test_camlab.py  35 checks, no pytest
 tools/make_figures.py every figure, rebuilt from results/
 ```

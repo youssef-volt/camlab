@@ -166,6 +166,33 @@ check("and the detector, not the ordering, is what survives at 50 degrees",
 check("the README says where the break is", "about 40 degrees" in _text
       and "9 of 16 at" in _text)
 
+# the per-view residuals: they add up to the overall rms, and they find the view that was spoiled
+_clean = bench.one(noise=0.005, n_views=8, seed=0)
+_per = _clean["view_rms_px"]
+check("every view gets a residual", len(_per) == _clean["views_used"], len(_per))
+check("the per-view residuals add up to the overall rms",
+      abs(float(np.sqrt(np.mean(np.square(_per)))) - _clean["rms_px"]) < 1e-6,
+      (float(np.sqrt(np.mean(np.square(_per)))), _clean["rms_px"]))
+_bad = bench.one(noise=0.005, n_views=8, seed=0, bad_view=5, bad_jitter_px=2.0)
+_worst = int(np.argmax(_bad["view_rms_px"]))
+check("a spoiled view is the worst one in the table", _worst == 5, _worst)
+check("and it is far worse than the rest",
+      _bad["view_rms_px"][5] > 5.0 * max(v for k, v in enumerate(_bad["view_rms_px"]) if k != 5),
+      _bad["view_rms_px"])
+check("a clean calibration has no outlier view",
+      max(_per) < 2.0 * sorted(_per)[len(_per) // 2], (max(_per), sorted(_per)[len(_per) // 2]))
+# a whole-board shift is a pose, not a bad image: the pose absorbs it, so nothing shows up
+_pxs, _masks, _ = bench.observe(bench.TRUE_K, bench.TRUE_DIST, rd.default_views(n=8, seed=7),
+                                noise=0.0, seed=0)
+_board_xy = rd.board_corners(bench.BOARD[0], bench.BOARD[1], bench.BOARD[2])[:, :2]
+_moved = [np.array(p, dtype=float) for p in _pxs]
+_moved[5] = _moved[5] + 3.0
+_res = cb.calibrate(_board_xy, _moved, _masks)
+check("a rigidly shifted view is absorbed by its own pose",
+      _res["view_rms_px"][5] < 0.3, _res["view_rms_px"][5])
+_text2 = open(os.path.join(_root, "README.md")).read()
+check("the README shows the per-view table", "view 5    1.897 px" in _text2)
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
