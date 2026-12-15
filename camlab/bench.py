@@ -65,18 +65,20 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
     return result
 
 
-def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, **kw):
+def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOARD, **kw):
     """Calibrate one synthetic setup and score it against the truth.
 
     ``views`` overrides the default ring, which is how ``tilt_sweep`` scores a steeper one.
+    ``board`` sets the rendered pattern *and* the board coordinates the fit is given: they have to
+    be the same board, or the calibration is fitting one pattern against another's coordinates.
     """
     K = TRUE_K if K is None else K
     dist = TRUE_DIST if dist is None else dist
     if views is None:
         views = rd.default_views(n=n_views, seed=seed + 7)
     pxs, masks, corner_err, view_indices = observe(K, dist, views, noise=noise, seed=seed,
-                                                   include_view_indices=True, **kw)
-    board_xy = rd.board_corners(BOARD[0], BOARD[1], BOARD[2])[:, :2]
+                                                   board=board, include_view_indices=True, **kw)
+    board_xy = rd.board_corners(board[0], board[1], board[2])[:, :2]
     view_info = {"views_used": len(pxs), "view_indices": view_indices,
                  "views_unlabelled": sorted(set(range(len(views))) - set(view_indices))}
     if len(pxs) < 4:

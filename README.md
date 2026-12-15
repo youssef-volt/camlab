@@ -98,6 +98,11 @@ The practical consequences, which is what the section is for:
   coverage the model can tell apart: corners further into the image, or a stronger distortion. This
   board reaches a corner radius of 195 to 257 px against an image half-diagonal of 400 px, so the
   distortion is only sampled over the middle of the field, which is where the ridge comes from.
+- A bigger board is not a one-line experiment. Swapping the pattern for 12 by 9 squares at this
+  camera distance pushes it out of the frame: the fit diverges to a 4.8 px rms instead of 0.1, and
+  `bench.one(board=...)` now uses the coordinates of the board it actually rendered (it used to fit
+  one pattern against another's coordinates). Settling k2 needs the views rebuilt for the bigger
+  board, which is its own bench.
 - A single calibration run cannot tell you which case you are in. The ridge needs more than one seed,
   which is why `bench.k1_k2_ridge` runs several and prints the rms beside each answer.
 

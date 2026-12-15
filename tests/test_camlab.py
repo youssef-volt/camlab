@@ -225,3 +225,12 @@ if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
     sys.exit(1)
 print("all tests passed")
+
+
+# the board the fit is given has to be the board that was rendered
+_big = bench.one(noise=0.005, n_views=8, seed=0, board=(12, 9, 0.025))
+check("a board with more corners reaches the calibration instead of crashing",
+      "ok" in _big, sorted(_big))
+_own = bench.one(noise=0.0, n_views=6, seed=0, board=(6, 5, 0.025))
+check("a smaller board fits cleanly when its own coordinates are used",
+      _own.get("ok") is True and _own["focal_err_px"] < 5.0, _own.get("focal_err_px"))
