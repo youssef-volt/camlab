@@ -47,12 +47,32 @@ def look_at(eye, target, up=(0.0, 1.0, 0.0)):
     return R, t
 
 
-def render(K, dist, R, t, nx, ny, square_m, size, supersample=2, background=0.35):
-    """Render one view. Returns a float image in [0, 1], rows first (v, u)."""
+def render(K, dist, R, t, nx, ny, square_m, size, supersample=2, background=0.35,
+           block_rows=None):
+    """Render one view. Returns a float image in [0, 1], rows first (v, u).
+
+    ``block_rows`` renders the image in horizontal strips and writes each one into the output, so
+    the supersampled ray grid only ever exists for one strip. The image is identical either way -
+    the strips do not share any arithmetic - and the peak memory falls with the strip height, which
+    is what lets the bench run at full resolution with eight samples per pixel.
+    """
     width, height = size
+    if block_rows is not None and 0 < block_rows < height:
+        out = np.empty((height, width), dtype=float)
+        for v0 in range(0, height, block_rows):
+            rows = min(block_rows, height - v0)
+            out[v0:v0 + rows] = _render_strip(K, dist, R, t, nx, ny, square_m, width, rows,
+                                              supersample, background, v_offset=v0)
+        return out
+    return _render_strip(K, dist, R, t, nx, ny, square_m, width, height, supersample, background)
+
+
+def _render_strip(K, dist, R, t, nx, ny, square_m, width, height, supersample, background,
+                  v_offset=0):
+    """One strip of rows, starting at pixel row ``v_offset``."""
     ss = int(supersample)
     us = (np.arange(width * ss) + 0.5) / ss
-    vs = (np.arange(height * ss) + 0.5) / ss
+    vs = (np.arange(height * ss) + 0.5) / ss + v_offset
     uu, vv = np.meshgrid(us, vs)
     uv_d = np.stack([(uu - K[0, 2]) / K[0, 0], (vv - K[1, 2]) / K[1, 1]], axis=-1)
     uv = pinhole.undistort(uv_d, dist)

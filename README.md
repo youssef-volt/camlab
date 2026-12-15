@@ -67,14 +67,15 @@ should fall as n rises:
 
 | samples per pixel | median corner error | p90 | worst |
 | --- | --- | --- | --- |
-| 2 | 0.113 px | 0.221 px | 0.289 px |
-| 4 | 0.086 px | 0.169 px | 0.246 px |
-| 8 | 0.068 px | 0.126 px | 0.181 px |
+| 2 | 0.128 px | 0.245 px | 0.281 px |
+| 4 | 0.085 px | 0.133 px | 0.184 px |
+| 8 | 0.076 px | 0.126 px | 0.162 px |
 
-It does fall, and it is still falling at eight, so the headline number is a property of the whole
-pipeline at four samples per pixel rather than a limit of the detector. This runs at half resolution
-because eight samples of a 640 by 480 image does not fit in memory here; the trend is what the table
-is for, not the absolute level.
+It falls, and then it flattens: 0.128 px at two samples, 0.085 at four and 0.076 at eight. The
+headline number is therefore a property of the whole pipeline at four samples per pixel, and about
+0.076 px is the detector's own floor at this resolution rather than a limit of the renderer. This
+runs at the full 640 by 480: the renderer draws the image in horizontal strips, so eight samples per
+pixel no longer has to exist as one array.
 
 ### Why k2 wanders, and what that means
 
@@ -170,11 +171,12 @@ even in the views it does label, 48 to 50 of 54.
 - **No real lens.** The camera is a model. There is no rolling shutter, no vignetting, no chromatic
   aberration, no lens that was measured, and no sensor: the renderer produces a clean image with
   optional Gaussian noise.
-- **The renderer is quantised, and it is where the accuracy comes from.** It supersamples four
-  samples per pixel by default, so an edge lands on a quarter-pixel grid. Measured at half resolution
-  to fit eight samples in memory, the median corner error is 0.113 px at two samples per pixel,
-  0.086 at four and 0.068 at eight: it is still falling, so 0.085 px is what this pipeline does at
-  that setting, not the detector's limit. A sharper renderer would show a sharper detector.
+- **The renderer is quantised, and at four samples it is where most of the accuracy goes.** It
+  supersamples four samples per pixel by default, so an edge lands on a quarter-pixel grid. Measured
+  at the full 640 by 480, the median corner error is 0.128 px at two samples per pixel, 0.085 at four
+  and 0.076 at eight: it flattens after four, so 0.085 px is what this pipeline does at that setting
+  and about 0.076 px is the detector's floor here. Sharpening the renderer further would buy little;
+  a better detector would.
 - **Mild tilt by design.** The views are a ring around the board with the camera 36 to 42 cm above it.
   Strongly tilted views are what make the focal length well conditioned, and the lattice growth here
   assumes neighbouring corners stay neighbours in the image, which a very oblique view breaks. The

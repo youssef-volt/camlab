@@ -233,20 +233,19 @@ def render_sweep(supersamples=(2, 4, 8), board=BOARD, view_index=3, seed=0):
     """How much of the corner error is the renderer's own quantisation.
 
     The renderer supersamples, so an edge lands on a 1/supersample pixel grid. If that is what
-    limits the corner accuracy, the error should fall as the supersampling rises. This runs at half
-    the headline resolution because eight samples per pixel of a 640 by 480 image does not fit in
-    memory here: the number that matters is the trend, not the absolute level.
+    limits the corner accuracy, the error should fall as the supersampling rises. This runs at the
+    headline resolution: the renderer draws the image in strips (``block_rows``), so eight samples
+    per pixel of a 640 by 480 image no longer has to exist all at once.
     """
-    half = (SIZE[0] // 2, SIZE[1] // 2)
-    K = pinhole.camera_matrix(TRUE_K[0, 0] / 2.0, TRUE_K[1, 1] / 2.0,
-                              TRUE_K[0, 2] / 2.0, TRUE_K[1, 2] / 2.0)
+    K = TRUE_K
     nx, ny, square = board
     corners = rd.board_corners(nx, ny, square)
     v = rd.default_views(n=view_index + 1, seed=seed + 7)[view_index]
     truth, _ = pinhole.project(corners, K, TRUE_DIST, v["R"], v["t"])
     rows = []
     for ss in supersamples:
-        img = rd.render(K, TRUE_DIST, v["R"], v["t"], nx, ny, square, half, supersample=ss)
+        img = rd.render(K, TRUE_DIST, v["R"], v["t"], nx, ny, square, SIZE, supersample=ss,
+                        block_rows=16)
         pts = dt.find_corners(img)
         grid, mask = dt.lattice(pts, nx, ny)
         if grid is None:
