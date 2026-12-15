@@ -17,7 +17,7 @@ BOARD = (9, 6, 0.025)
 
 
 def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE,
-            diag=False, bad_view=None, bad_jitter_px=0.0):
+            diag=False, bad_view=None, bad_jitter_px=0.0, *, include_view_indices=False):
     """Render the views and detect the corners: the input side of the pipeline.
 
     The corner error is measured against the nearest true corner rather than against the
@@ -32,7 +32,7 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
     """
     nx, ny, square = board
     truth_all = rd.board_corners(nx, ny, square)
-    out_px, out_mask, out_err, n_detected = [], [], [], []
+    out_px, out_mask, out_err, n_detected, view_indices = [], [], [], [], []
     rng = np.random.default_rng(seed)
     for k, v in enumerate(views):
         img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
@@ -53,12 +53,16 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
         flat = mask.reshape(-1)
         got = ref[flat]
         d = np.linalg.norm(got[:, None, :] - truth_px[None, :, :], axis=2).min(axis=1)
+        view_indices.append(k)
         out_px.append(ref)
         out_mask.append(flat)
         out_err.append(float(np.median(d)))
+    result = (out_px, out_mask, out_err)
     if diag:
-        return out_px, out_mask, out_err, n_detected
-    return out_px, out_mask, out_err
+        result += (n_detected,)
+    if include_view_indices:
+        result += (view_indices,)
+    return result
 
 
 def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, **kw):
@@ -70,17 +74,20 @@ def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, **kw):
     dist = TRUE_DIST if dist is None else dist
     if views is None:
         views = rd.default_views(n=n_views, seed=seed + 7)
-    pxs, masks, corner_err = observe(K, dist, views, noise=noise, seed=seed, **kw)
+    pxs, masks, corner_err, view_indices = observe(K, dist, views, noise=noise, seed=seed,
+                                                   include_view_indices=True, **kw)
     board_xy = rd.board_corners(BOARD[0], BOARD[1], BOARD[2])[:, :2]
+    view_info = {"views_used": len(pxs), "view_indices": view_indices,
+                 "views_unlabelled": sorted(set(range(len(views))) - set(view_indices))}
     if len(pxs) < 4:
-        return {"views_used": len(pxs), "ok": False}
+        return {**view_info, "ok": False}
     try:
         res = cb.calibrate(board_xy, pxs, masks)
     except ValueError as exc:
-        return {"views_used": len(pxs), "ok": False, "error": str(exc)}
+        return {**view_info, "ok": False, "error": str(exc)}
     Kf = res["K"]
     return {
-        "views_used": len(pxs), "ok": True, "rms_px": res["rms_px"],
+        **view_info, "ok": True, "rms_px": res["rms_px"],
         "fx": Kf[0, 0], "fy": Kf[1, 1], "cx": Kf[0, 2], "cy": Kf[1, 2],
         "fx_err_px": Kf[0, 0] - K[0, 0], "fy_err_px": Kf[1, 1] - K[1, 1],
         "focal_err_px": 0.5 * (abs(Kf[0, 0] - K[0, 0]) + abs(Kf[1, 1] - K[1, 1])),

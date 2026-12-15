@@ -121,6 +121,10 @@ The bad view is fifteen times the next worst, and it is the one that was scatter
 it: k2 goes from -0.037 to -0.142 against a true -0.04, so one bad image is enough to make the
 distortion coefficient meaningless while the focal length barely moves.
 
+View numbers are the original zero-based render indices, even if an earlier view failed to label.
+The command lists unlabelled view IDs separately; they did not go into the fit. JSON callers can
+pair `view_rms_px` with `view_indices` and read dropped IDs from `views_unlabelled`.
+
 Two details worth knowing. The jitter is scatter and not a shift, because a whole-board shift is
 absorbed by that view's pose and leaves no residual at all: a shifted board is a different pose, not a
 bad image, and no per-view number will catch it. And the per-view numbers are the same residuals the

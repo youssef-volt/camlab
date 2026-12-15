@@ -69,13 +69,14 @@ def cmd_calibrate(args):
     """Calibrate from rendered views and print the recovered camera next to the true one."""
     rep = bench.one(noise=args.noise, n_views=args.views, seed=args.seed,
                     bad_view=args.bad_view, bad_jitter_px=args.bad_jitter)
-    if not rep.get("ok"):
-        print("calibration failed: %s" % rep.get("error", "not enough usable views"))
-        return rep
-    K, dist = bench.TRUE_K, bench.TRUE_DIST
     if args.json:
         print(json.dumps(rep, indent=1))
         return rep
+    if not rep.get("ok"):
+        print("calibration failed: %s" % rep.get("error", "not enough usable views"))
+        _print_unlabelled(rep)
+        return rep
+    K, dist = bench.TRUE_K, bench.TRUE_DIST
     print("views used        %d of %d rendered" % (rep["views_used"], args.views))
     print("reprojection rms  %.3f px" % rep["rms_px"])
     print("")
@@ -94,10 +95,16 @@ def cmd_calibrate(args):
         print("")
         print("per-view reprojection rms, worst first")
         for k in worst:
-            print("  view %-3d %6.3f px" % (k, per[k]))
+            print("  view %-3d %6.3f px" % (rep["view_indices"][k], per[k]))
         print("  all %d views, median %.3f px, worst %.3f px"
-              % (len(per), sorted(per)[len(per) // 2], max(per)))
+              % (len(per), float(np.median(per)), max(per)))
+    _print_unlabelled(rep)
     return rep
+
+
+def _print_unlabelled(rep):
+    if rep["views_unlabelled"]:
+        print("views the lattice could not label: " + ", ".join(str(k) for k in rep["views_unlabelled"]))
 
 
 def cmd_bench(args):

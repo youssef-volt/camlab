@@ -193,6 +193,33 @@ check("a rigidly shifted view is absorbed by its own pose",
 _text2 = open(os.path.join(_root, "README.md")).read()
 check("the README shows the per-view table", "view 5    1.897 px" in _text2)
 
+# Drop one early view before injecting scatter in a later one. Its displayed ID must
+# identify the original rendered input, not the shifted row index in the solver.
+from argparse import Namespace
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
+from camlab.__main__ import cmd_calibrate
+
+lattice = dt.lattice
+calls = iter(range(8))
+
+def drop_second(*args, **kwargs):
+    if next(calls) == 1:
+        return None, None
+    return lattice(*args, **kwargs)
+
+stream = StringIO()
+with patch.object(dt, "lattice", side_effect=drop_second), redirect_stdout(stream):
+    dropped = cmd_calibrate(Namespace(noise=0.005, views=8, seed=0, bad_view=5,
+                                      bad_jitter=2.0, json=False))
+check("per-view residuals carry original input indices after a dropped view",
+      dropped["view_indices"] == [0, 2, 3, 4, 5, 6, 7]
+      and dropped["views_unlabelled"] == [1], dropped)
+check("CLI names the spoiled input and the missing input separately",
+      "worst first\n  view 5" in stream.getvalue()
+      and "views the lattice could not label: 1" in stream.getvalue(), stream.getvalue())
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
