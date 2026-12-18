@@ -468,7 +468,8 @@ def render_sweep(supersamples=(2, 4, 8), board=BOARD, view_index=3, seed=0):
     return rows
 
 
-def render_seed_sweep(seeds=tuple(range(12)), supersamples=(2, 4, 8), board=BOARD, noise=0.005):
+def render_seed_sweep(seeds=tuple(range(12)), supersamples=(2, 4, 8), board=BOARD, noise=0.005,
+                      size=None):
     """The renderer's quantisation claim, with a spread instead of a single median.
 
     ``render_sweep`` reports one view at one seed per supersampling setting, and the README quotes the
@@ -476,6 +477,11 @@ def render_seed_sweep(seeds=tuple(range(12)), supersamples=(2, 4, 8), board=BOAR
     spread cannot say whether that ordering is a property of the renderer or of the seed that was
     drawn. This runs twelve seeds of the same measurement at all three settings, so the ordering can
     be checked per seed and the difference quoted with a confidence interval.
+
+    ``size`` is the frame, defaulting to the package's own. It exists so a test can run the same
+    measurement on a smaller frame when the full one does not fit its time budget: the relation being
+    checked - each supersampling step beats its own interval - is a property of the quantisation, not
+    of the frame, and the numbers the README quotes are always the full-size sweep.
     """
     K = TRUE_K
     nx, ny, square = board
@@ -485,8 +491,8 @@ def render_seed_sweep(seeds=tuple(range(12)), supersamples=(2, 4, 8), board=BOAR
         per_seed = []
         for seed in seeds:
             v = rd.default_views(n=4, seed=seed + 7)[1]
-            img = rd.render(K, TRUE_DIST, v["R"], v["t"], nx, ny, square, SIZE, supersample=ss,
-                            block_rows=16)
+            img = rd.render(K, TRUE_DIST, v["R"], v["t"], nx, ny, square, size or SIZE,
+                            supersample=ss, block_rows=16)
             img = rd.add_noise(img, noise, seed=seed)
             truth, _ = pinhole.project(corners, K, TRUE_DIST, v["R"], v["t"])
             pts = dt.find_corners(img)

@@ -19,9 +19,20 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "tests", "test_camlab.py")
 
-#: line ranges of tests/test_camlab.py, 1-based and inclusive; the second number may be None for
-#: "to the end". A range may only begin where the code below it needs nothing but `fails`.
-PARTS = [(1, 194), (195, 242), (243, 278), (279, 303), (304, None)]
+#: where each part starts, as the exact first line of a top-level block in tests/test_camlab.py.
+#: Anchors rather than line numbers: an edit above a boundary moves every number below it, and a
+#: range that then cuts a statement in half fails with a SyntaxError that says nothing about the
+#: real problem. A part may only start where the code below it needs nothing but the check helper
+#: and the failure list.
+PARTS = [
+    "# --- the camera model",                                    # 1, the top of the file
+    "# Drop one early view before injecting scatter in a later one",   # 2
+    "# the board the fit is given has to be the board that was rendered",  # 3
+    "# chromatic aberration: no lens in the renderer",           # 4
+    "# the renderer's quantisation claim, with a spread behind it",   # 5
+    "# a fifth distortion term the fit does not have",           # 6
+    "# vignetting: the cosine-fourth law",                       # 7
+]
 
 def tail(part):
     return (
@@ -33,16 +44,32 @@ def tail(part):
     )
 
 
-def source_for(part):
+def boundaries():
+    """Line indices where each part starts, from the anchors."""
     lines = open(SCRIPT).read().splitlines(True)
+    starts = []
+    for anchor in PARTS:
+        hits = [i for i, line in enumerate(lines) if line.startswith(anchor)]
+        if len(hits) != 1:
+            raise SystemExit("anchor %r matches %d lines, it must match exactly one"
+                             % (anchor, len(hits)))
+        starts.append(hits[0])
+    if starts != sorted(starts):
+        raise SystemExit("the anchors are not in file order")
+    return lines, starts
+
+
+def source_for(part):
+    lines, starts = boundaries()
     first_check = next(i for i, line in enumerate(lines) if line.startswith("check("))
     header = "".join(lines[:first_check])
     # a later part can need an import made below the first check; imports are idempotent and cheap,
     # so every top-level one goes into every part's header
     header += "".join(line for line in lines
                       if line.startswith("import ") or line.startswith("from "))
-    a, b = PARTS[part - 1]
-    body = "".join(lines[a - 1:(len(lines) if b is None else b)])
+    a = starts[part - 1]
+    b = starts[part] if part < len(starts) else len(lines)
+    body = "".join(lines[a:b])
     return header + ("PART = %d\n" % part) + body + tail(part)
 
 
