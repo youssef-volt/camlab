@@ -328,6 +328,19 @@ check("and it darkens the image, so the detector is being asked a harder questio
 
 
 
+# a decentred element: invisible to the residual, visible in the principal point
+_prism = bench.prism_sweep(p3s=(0.0, 0.02), n_views=4, seed=0)
+check("a thin prism leaves the reprojection error within a fifth of where it was",
+      abs(_prism[1]["rms_px"] - _prism[0]["rms_px"]) < 0.2 * _prism[0]["rms_px"],
+      (round(_prism[0]["rms_px"], 4), round(_prism[1]["rms_px"], 4)))
+check("and moves the principal point by tens of pixels",
+      _prism[1]["pp_error_px"] > 10.0 * _prism[0]["pp_error_px"],
+      (round(_prism[0]["pp_error_px"], 2), round(_prism[1]["pp_error_px"], 2)))
+check("the README quotes the prism table",
+      "| thin prism | rms reprojection |" in open(os.path.join(
+          os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md")).read())
+
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))

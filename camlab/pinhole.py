@@ -33,19 +33,22 @@ def rodrigues(rvec):
 
 
 def distort(uv, dist):
-    """Distort normalised coordinates. `dist` is (k1, k2, p1, p2), optionally with k3 fifth.
+    """Distort normalised coordinates. `dist` is (k1, k2, p1, p2), optionally with k3 fifth and p3
+    sixth.
 
-    The fifth term is only ever used to *render* a lens this package's model cannot fit: the
-    calibration is four terms, and the section on wide-angle lenses measures what that costs when the
-    truth has a k3 in it.
+    The fifth and sixth terms are only ever used to *render* a lens this package's model cannot fit:
+    the calibration is four terms, and the sections on wide-angle lenses and on a decentred element
+    measure what that costs when the truth has a k3 or a thin prism in it.
     """
     k1, k2, p1, p2 = [float(v) for v in dist[:4]]
     k3 = float(dist[4]) if len(dist) > 4 else 0.0
+    p3 = float(dist[5]) if len(dist) > 5 else 0.0
     u = uv[..., 0]
     v = uv[..., 1]
     r2 = u * u + v * v
     radial = 1.0 + k1 * r2 + k2 * r2 * r2 + k3 * r2 * r2 * r2
-    u_d = u * radial + 2.0 * p1 * u * v + p2 * (r2 + 2.0 * u * u)
+    # Conrady's thin prism: a decentred element shifts the image along one axis, growing with r^2
+    u_d = u * radial + 2.0 * p1 * u * v + p2 * (r2 + 2.0 * u * u) + p3 * r2
     v_d = v * radial + p1 * (r2 + 2.0 * v * v) + 2.0 * p2 * u * v
     return np.stack([u_d, v_d], axis=-1)
 

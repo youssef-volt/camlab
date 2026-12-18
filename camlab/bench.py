@@ -304,6 +304,38 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
 K3S = (0.0, 0.01, 0.03, 0.06)
 
 
+#: thin-prism coefficients to render with: a decentred element's own distortion, in normalised units
+P3S = (0.0, 0.002, 0.005, 0.02)
+
+
+def prism_sweep(p3s=P3S, n_views=12, seed=0, noise=0.005):
+    """A decentred element, calibrated by a model that has no thin-prism term.
+
+    A lens whose elements do not sit on one axis shifts the image along an axis by an amount that
+    grows with the square of the radius - Conrady's thin prism. The package's model has four terms and
+    none of them is that one, so this renders with the term and calibrates with the model that lacks
+    it: the residual is what the omission costs, and the fit's own k1, k2, p1, p2 are what it invents
+    to cover the difference.
+    """
+    rows = []
+    for p3 in p3s:
+        rep = one(noise=noise, n_views=n_views, seed=seed, dist=tuple(TRUE_DIST) + (0.0, p3))
+        rows.append({"p3": p3, "rms_px": rep["rms_px"], "ok": rep["ok"],
+                     "focal_error_px": rep["focal_err_px"],
+                     "pp_error_px": rep["principal_err_px"],
+                     "k1": rep["dist"][0], "k2": rep["dist"][1]})
+    return rows
+
+
+def prism_markdown(rows):
+    lines = ["| thin prism | rms reprojection | focal error | principal point error | fitted k1 |",
+             "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.3f | %.3f px | %.2f px | %.2f px | %.4f |" % (
+            r["p3"], r["rms_px"], r["focal_error_px"], r["pp_error_px"], r["k1"]))
+    return "\n".join(lines)
+
+
 def k3_sweep(k3s=K3S, n_views=12, seed=0, noise=0.005):
     """What the four-term model costs when the lens it is fitting has a fifth term.
 

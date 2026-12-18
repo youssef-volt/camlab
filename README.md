@@ -295,6 +295,36 @@ The detector does not lose corners to it at any setting: 54 found in every row, 
 channel shift is a mild blur rather than a displaced edge. That is the difference between this
 omission and the tilt one above, where the loss was whole views.
 
+## A decentred element, and why the residual cannot see it
+
+A lens whose elements do not sit on one axis shifts the image along an axis by an amount that grows
+with the square of the radius - Conrady's thin prism. The package's model has four terms and none of
+them is that one, so render with the term and calibrate with the model that lacks it:
+
+```bash
+python3 -m camlab bench --only prism
+```
+
+<!-- prism:start -->
+| thin prism | rms reprojection | focal error | principal point error | fitted k1 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.000 | 0.097 px | 0.23 px | 1.34 px | 0.1248 |
+| 0.002 | 0.098 px | 0.79 px | 1.79 px | 0.1237 |
+| 0.005 | 0.098 px | 0.78 px | 6.97 px | 0.1213 |
+| 0.020 | 0.095 px | 1.66 px | 27.91 px | 0.1312 |
+<!-- prism:end -->
+
+The reprojection error does not move: 0.097 px with no prism, 0.095 px with the largest one, which is
+inside the renderer's own floor. The principal point error goes from 1.3 px to 27.9. That
+is the whole finding, and it is the one a calibration report cannot show: the fit covers the prism with
+a shifted principal point and a slightly different k1, the residuals stay flat because the fitted model
+still passes through the corners, and the intrinsics that come out are wrong by tens of pixels in the
+one parameter nobody checks when the residual looks good.
+
+So a low reprojection error does not mean the lens was modelled. It means the model had enough freedom
+to cover whatever the lens did, and the check that catches a decentred element is the principal point
+against an independent measurement - not the residual.
+
 ## Vignetting, and why it costs the corner position nothing
 
 The Limits said there is no vignetting in the renderer. A real lens darkens towards the edge twice
@@ -355,7 +385,11 @@ every board, and the Limits say so.
   locates it: of the seven views lost at 50 degrees, six stop inside the growth step and one starts
   with too few detections, and the affine seed never fails.
 - **Four distortion terms, and the omission is untested where it would matter.** k1, k2, p1, p2 and
-  nothing else: no k3, no thin prism, no fisheye model. The renderer can be given a k3 to render with
+  nothing else: no k3, no fisheye model. A thin prism can be rendered with
+  (`bench.prism_sweep`, `bench --only prism`) and is priced above: it leaves the reprojection error
+  flat - 0.095 px at the largest one against 0.097 without - while the principal point error grows from
+  1.3 px to 27.9 px, so a decentred element is invisible to the residual and shows up only in the
+  intrinsics. The renderer can be given a k3 to render with
   (`bench.k3_sweep`), and at this bench's framing it changes nothing - 0.06 moves the rms by under a
   thousandth of a pixel - because the board only reaches 230 px from the centre where `r^6` is a
   thousand times smaller than the k1 term. A board wide enough to reach the corners puts corners
@@ -404,7 +438,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  56 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  59 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```
