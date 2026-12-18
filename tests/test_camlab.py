@@ -329,6 +329,8 @@ check("and it darkens the image, so the detector is being asked a harder questio
 
 
 # a decentred element: invisible to the residual, visible in the principal point
+_text_vig = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "README.md")).read()
 _prism = bench.prism_sweep(p3s=(0.0, 0.02), n_views=4, seed=0)
 check("a thin prism leaves the reprojection error within a fifth of where it was",
       abs(_prism[1]["rms_px"] - _prism[0]["rms_px"]) < 0.2 * _prism[0]["rms_px"],
@@ -336,6 +338,11 @@ check("a thin prism leaves the reprojection error within a fifth of where it was
 check("and moves the principal point by tens of pixels",
       _prism[1]["pp_error_px"] > 10.0 * _prism[0]["pp_error_px"],
       (round(_prism[0]["pp_error_px"], 2), round(_prism[1]["pp_error_px"], 2)))
+_vig_committed = json.load(open(os.path.join(_root, "results", "calibration.json")))["vignette"]
+check("the README quotes the whole vignetting table, row for row",
+      bench.vignette_markdown(_vig_committed) in _text_vig,
+      bench.vignette_markdown(_vig_committed).splitlines()[:1])
+
 check("the README quotes the prism table",
       "| thin prism | rms reprojection |" in open(os.path.join(
           os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md")).read())
