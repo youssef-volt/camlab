@@ -199,6 +199,8 @@ def to_markdown(rep):
                          % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
                             r["growth_short"], r["too_few_detections"], r["no_affine_seed"]))
         lines.append("")
+    if rep.get("k3"):
+        lines += [k3_markdown(rep["k3"]), ""]
     if rep.get("render_seeds"):
         lines += [render_seed_markdown(rep["render_seeds"]), ""]
     if rep.get("ca"):
@@ -296,6 +298,40 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
             "corners_wanted": want,
         })
     return rows
+
+
+#: third-order radial distortion coefficients to render with, none of which the four-term fit has
+K3S = (0.0, 0.01, 0.03, 0.06)
+
+
+def k3_sweep(k3s=K3S, n_views=12, seed=0, noise=0.005):
+    """What the four-term model costs when the lens it is fitting has a fifth term.
+
+    The Limits say a wide-angle lens "would fit badly" and this is how badly: the views are rendered
+    with k3 in the truth and calibrated with the four terms the package has, so the residual is pure
+    model error rather than noise.
+    """
+    rows = []
+    for k3 in k3s:
+        rep = one(noise=noise, n_views=n_views, seed=seed, dist=tuple(TRUE_DIST) + (k3,))
+        rows.append({"k3": k3, "ok": rep.get("ok", False), "rms_px": rep.get("rms_px"),
+                     "focal_err_px": rep.get("focal_err_px"),
+                     "principal_err_px": rep.get("principal_err_px"),
+                     "corner_median_px": rep.get("corner_median_px"),
+                     "views_used": rep.get("views_used")})
+    return rows
+
+
+def k3_markdown(rows):
+    out = ["| true k3 | views used | rms reprojection | focal error | principal point error |",
+           "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        if not r["ok"]:
+            out.append("| %.3f | %d | calibration failed | - | - |" % (r["k3"], r["views_used"]))
+            continue
+        out.append("| %.3f | %d | %.3f px | %.2f px | %.2f px |" % (
+            r["k3"], r["views_used"], r["rms_px"], r["focal_err_px"], r["principal_err_px"]))
+    return "\n".join(out)
 
 
 def ca_sweep(ca_fracs=(0.0, 0.0005, 0.001, 0.002, 0.004), n_views=6, seed=7, noise=0.005):

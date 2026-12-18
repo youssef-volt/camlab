@@ -295,6 +295,18 @@ check("the README quotes the seed sweep and says what one seed cannot",
       and "0.087 +/- 0.004 px" in _readme_seeds)
 
 
+# a fifth distortion term the fit does not have: measured, and it changes nothing at this framing
+_k3 = bench.k3_sweep(k3s=(0.0, 0.06), n_views=6)
+check("a k3 in the truth changes nothing at this bench's framing",
+      all(r["ok"] for r in _k3)
+      and abs(_k3[0]["rms_px"] - _k3[1]["rms_px"]) < 0.01,
+      [(r["k3"], r["rms_px"]) for r in _k3])
+check("and the README says so, rather than claiming a wide lens would fit badly",
+      "A fifth distortion term, and why this bench cannot show it" in
+      open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "README.md")).read())
+
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))

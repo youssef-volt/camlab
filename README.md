@@ -170,6 +170,36 @@ The practical answer is about 40 degrees. Past that, take more views at a gentle
 used column also shows the milder version of the same thing: from 35 degrees on, the lattice drops a
 few corners even in the views it does label, 48 to 50 of 54.
 
+### A fifth distortion term, and why this bench cannot show it
+
+The Limits say the model has four distortion terms and "a wide-angle lens needs a different model and
+this one would fit it badly". The first half is true; the second is not measured here, and measuring
+it says why. The views are rendered with a k3 in the truth - the renderer accepts a fifth term even
+though the fit does not - and then calibrated with the four terms the package has:
+
+```
+| true k3 | views used | rms reprojection | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.000 | 12 | 0.097 px | 0.23 px | 1.34 px |
+| 0.010 | 12 | 0.097 px | 0.20 px | 1.33 px |
+| 0.030 | 12 | 0.097 px | 0.29 px | 1.39 px |
+| 0.060 | 12 | 0.097 px | 0.34 px | 1.26 px |
+```
+
+Nothing happens. A k3 of 0.06 - a strongly wide-angle lens - moves the rms reprojection by less than
+a thousandth of a pixel, and the focal length by less than a tenth of one, because the board only
+reaches about 230 px from the principal point in a 640 by 480 image. The k3 term is multiplied by
+`r^6` in normalised coordinates, and at r = 0.33 that is a factor of a thousand smaller than the k1
+term. The distortion this model cannot represent lives at the corners of the frame, and this bench
+never goes there.
+
+It is not for want of trying: a board wide enough to reach the corners of this sensor puts corners
+outside the image, where the detector cannot find them, and the calibration degrades for that reason
+rather than for the distortion - 3.6 px rms and a focal length 109 px wrong with the board reaching
+384 px, at both k3 values. So the honest statement, which is what the Limits now says, is that the
+four-term model is adequate at this framing and untested at the framing where a wide lens would show
+its fifth term: that needs a bigger sensor or a shorter lens, not a bigger board.
+
 ### What one seed cannot say
 
 The renderer's quantisation is quoted as three numbers - 0.128 px at two samples per pixel, 0.085 at
@@ -286,8 +316,13 @@ omission and the tilt one above, where the loss was whole views.
   50, while the detector still finds 49 of the 54 corners there. The stage the labelling reaches
   locates it: of the seven views lost at 50 degrees, six stop inside the growth step and one starts
   with too few detections, and the affine seed never fails.
-- **Four distortion terms.** k1, k2, p1, p2 and nothing else: no k3, no thin prism, no fisheye model.
-  A wide-angle lens needs a different model and this one would fit it badly.
+- **Four distortion terms, and the omission is untested where it would matter.** k1, k2, p1, p2 and
+  nothing else: no k3, no thin prism, no fisheye model. The renderer can be given a k3 to render with
+  (`bench.k3_sweep`), and at this bench's framing it changes nothing - 0.06 moves the rms by under a
+  thousandth of a pixel - because the board only reaches 230 px from the centre where `r^6` is a
+  thousand times smaller than the k1 term. A board wide enough to reach the corners puts corners
+  outside the image and the calibration degrades for that reason instead. So a wide-angle lens is
+  untested here, not shown to fit badly: that needs a bigger sensor or a shorter lens.
 - **The bench is small, except where it is not.** The renderer's quantisation claim has twelve seeds
   behind it and a 95% interval: 0.087 +/- 0.004 px at four samples per pixel, with a seed-to-seed
   spread of 0.010 px that is two thirds of the whole four-to-eight gain. Every other table is three
