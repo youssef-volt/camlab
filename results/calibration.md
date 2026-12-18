@@ -22,6 +22,14 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 45 deg | 16 | 16 | 6 | 0 | 0 | 0 |
 | 50 deg | 16 | 9 | 5 | 6 | 1 | 0 |
 
+| lateral CA | radial bias | corner error | corners found |
+| ---: | ---: | ---: | ---: |
+| 0.00% | +0.006 px | 0.106 px | 54 |
+| 0.05% | +0.007 px | 0.105 px | 54 |
+| 0.10% | +0.009 px | 0.104 px | 54 |
+| 0.20% | +0.023 px | 0.107 px | 54 |
+| 0.40% | +0.049 px | 0.109 px | 54 |
+
 | views | focal error | principal point error | k1 error | k2 error |
 | --- | --- | --- | --- | --- |
 | 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |

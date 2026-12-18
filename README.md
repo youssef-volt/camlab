@@ -203,11 +203,50 @@ The transposed column is the part the labelled column hides: at 20 degrees seven
 back with the board turned a quarter turn, and the retry that transposes the grid is what keeps them.
 Without it they would count as lost views at every tilt and the ceiling would look worse than it is.
 
+### What a real lens's colour error costs
+
+The renderer has no lens, and lateral chromatic aberration is the one of that bullet's omissions
+that is cheap to put back and worth pricing, because it moves a corner rather than blurring it. A
+real lens focuses red and blue at slightly different scales; a colour camera reads the three channels
+through a luma conversion whose weights are not symmetric - Rec.709 gives red 0.2126 and blue 0.0722
+- so a magnified red and a demagnified blue do not cancel in the grey image the detector sees.
+`add_chromatic_aberration` scales the red and blue channels about the principal point by that
+fraction, and `bench --only ca` measures the radial bias that survives:
+
+```bash
+python3 -m camlab bench --only ca
+```
+```
+| lateral CA | radial bias | corner error | corners found |
+| ---: | ---: | ---: | ---: |
+| 0.00% | +0.006 px | 0.106 px | 54 |
+| 0.05% | +0.007 px | 0.105 px | 54 |
+| 0.10% | +0.009 px | 0.104 px | 54 |
+| 0.20% | +0.023 px | 0.107 px | 54 |
+| 0.40% | +0.049 px | 0.109 px | 54 |
+```
+
+The bias is radial, so a calibration absorbs it as a slightly wrong focal length rather than as an
+error, and at the aberration of an ordinary achromat, a tenth of a percent, it is 0.009 px - an order
+of magnitude below the 0.085 px the renderer's own quantisation costs. A cheap wide lens at 0.4%
+reaches 0.049 px, still under that floor. What makes the omission safe here and not in general is the
+radius: the bias grows with it, and this 640 by 480 board only reaches about 300 px from the centre,
+while the corner of a 12 megapixel frame is 1800 px away, where the same 0.4% lens would be worth
+0.3 px. So "no real lens" is a Limits entry that costs nothing at this resolution and would cost a
+third of a pixel at a bigger one.
+
+The detector does not lose corners to it at any setting: 54 found in every row, because a symmetric
+channel shift is a mild blur rather than a displaced edge. That is the difference between this
+omission and the tilt one above, where the loss was whole views.
+
 ## Limits
 
-- **No real lens.** The camera is a model. There is no rolling shutter, no vignetting, no chromatic
-  aberration, no lens that was measured, and no sensor: the renderer produces a clean image with
-  optional Gaussian noise.
+- **No real lens.** The camera is a model. There is no rolling shutter, no vignetting, no lens that
+  was measured, and no sensor: the renderer produces a clean image with optional Gaussian noise.
+  Lateral chromatic aberration can be switched on (`add_chromatic_aberration`, `bench --only ca`) and
+  is priced there: 0.009 px of radial bias at a tenth of a percent on this board, 0.049 px at four
+  tenths, both below the renderer's own floor, but the bias grows with image radius and this board
+  only reaches 300 px - at the corner of a 12 MP frame it would be 0.3 px.
 - **The renderer is quantised, and at four samples it is where most of the accuracy goes.** It
   supersamples four samples per pixel by default, so an edge lands on a quarter-pixel grid. Measured
   at the full 640 by 480, the median corner error is 0.128 px at two samples per pixel, 0.085 at four

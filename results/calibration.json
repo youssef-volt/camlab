@@ -230,5 +230,42 @@
    "cells_median": 48.0,
    "corners_wanted": 54
   }
+ ],
+ "ca": [
+  {
+   "ca_frac": 0.0,
+   "radial_bias_px": 0.005522148037567632,
+   "corner_median_px": 0.10564873069067543,
+   "corners_found_median": 54.0,
+   "views": 6
+  },
+  {
+   "ca_frac": 0.0005,
+   "radial_bias_px": 0.007233776459663576,
+   "corner_median_px": 0.10491803606484854,
+   "corners_found_median": 54.0,
+   "views": 6
+  },
+  {
+   "ca_frac": 0.001,
+   "radial_bias_px": 0.009322663335560755,
+   "corner_median_px": 0.1039698215769757,
+   "corners_found_median": 54.0,
+   "views": 6
+  },
+  {
+   "ca_frac": 0.002,
+   "radial_bias_px": 0.023364563104852222,
+   "corner_median_px": 0.10670854334852357,
+   "corners_found_median": 54.0,
+   "views": 6
+  },
+  {
+   "ca_frac": 0.004,
+   "radial_bias_px": 0.049179236594624046,
+   "corner_median_px": 0.10851456718396849,
+   "corners_found_median": 54.0,
+   "views": 6
+  }
  ]
 }

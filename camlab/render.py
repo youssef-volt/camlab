@@ -101,6 +101,48 @@ def _render_strip(K, dist, R, t, nx, ny, square_m, width, height, supersample, b
     return img
 
 
+def add_chromatic_aberration(img, K, ca_frac=0.0):
+    """Lateral chromatic aberration: the red and blue channels are scaled about the principal point.
+
+    A real lens focuses the three wavelengths at slightly different scales, so the red image is
+    larger than the green by a fraction of a percent and the blue is smaller. The board is black and
+    white, so all three channels carry the same edges - but not in the same place, and a detector that
+    sees the grey sum sees a corner smeared by the channel disagreement. ``ca_frac`` is the scale
+    difference as a fraction: 0.001 is a tenth of a percent, which is an ordinary achromat.
+    """
+    if ca_frac <= 0:
+        return img.copy()
+    height, width = img.shape
+    cx, cy = K[0, 2], K[1, 2]
+    v, u = np.mgrid[0:height, 0:width].astype(float)
+
+    def scaled(scale):
+        # the inverse map: where in the source a channel pixel comes from when that channel is scaled
+        us = cx + (u - cx) / scale
+        vs = cy + (v - cy) / scale
+        return _bilinear(img, us, vs)
+
+    red = scaled(1.0 + ca_frac)
+    blue = scaled(1.0 - ca_frac)
+    # a colour camera is read through a luma conversion, and that weighting is not symmetric:
+    # Rec.709 gives red 0.2126 and blue 0.0722, so a magnified red and a demagnified blue do not
+    # cancel in the grey image the detector sees
+    return np.clip(0.2126 * red + 0.7152 * img + 0.0722 * blue, 0.0, 1.0)
+
+
+def _bilinear(img, us, vs):
+    height, width = img.shape
+    us = np.clip(us, 0.0, width - 1.001)
+    vs = np.clip(vs, 0.0, height - 1.001)
+    u0 = np.floor(us).astype(np.int64)
+    v0 = np.floor(vs).astype(np.int64)
+    du = us - u0
+    dv = vs - v0
+    out = (img[v0, u0] * (1 - du) * (1 - dv) + img[v0, u0 + 1] * du * (1 - dv)
+           + img[v0 + 1, u0] * (1 - du) * dv + img[v0 + 1, u0 + 1] * du * dv)
+    return out
+
+
 def add_noise(img, sigma=0.0, seed=0):
     """Gaussian read noise, the only noise this renderer has."""
     if sigma <= 0:

@@ -199,6 +199,14 @@ def to_markdown(rep):
                          % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
                             r["growth_short"], r["too_few_detections"], r["no_affine_seed"]))
         lines.append("")
+    if rep.get("ca"):
+        lines += ["| lateral CA | radial bias | corner error | corners found |",
+                  "| ---: | ---: | ---: | ---: |"]
+        for r in rep["ca"]:
+            lines.append("| %.2f%% | %+.3f px | %.3f px | %.0f |"
+                         % (100.0 * r["ca_frac"], r["radial_bias_px"], r["corner_median_px"],
+                            r["corners_found_median"]))
+        lines.append("")
     if rep.get("views"):
         lines += ["| views | focal error | principal point error | k1 error | k2 error |",
                   "| --- | --- | --- | --- | --- |"]
@@ -285,6 +293,50 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
             "cells_median": float(np.median(cells)) if cells else 0.0,
             "corners_wanted": want,
         })
+    return rows
+
+
+def ca_sweep(ca_fracs=(0.0, 0.0005, 0.001, 0.002, 0.004), n_views=6, seed=7, noise=0.005):
+    """What a real lens's lateral chromatic aberration costs the corner position.
+
+    The renderer has no lens, so its own floor is quantisation and read noise. A real lens focuses
+    red and blue at slightly different scales, and a colour camera reads the three channels through a
+    luma conversion whose weights are not symmetric - Rec.709 gives red 0.2126 and blue 0.0722 - so a
+    magnified red and a demagnified blue do not cancel in the grey image the detector sees. This
+    measures the radial bias that leaves, which is the part a calibration would absorb as a slightly
+    wrong focal length rather than as an error.
+    """
+    nx, ny, _ = BOARD
+    truth = rd.board_corners(nx, ny, BOARD[2])
+    cx, cy = TRUE_K[0, 2], TRUE_K[1, 2]
+    rows = []
+    for ca in ca_fracs:
+        bias, err, found = [], [], []
+        for k, v in enumerate(rd.tilt_views(tilt_deg=21, n=n_views, seed=seed)):
+            img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                            supersample=2)
+            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+            img = rd.add_chromatic_aberration(img, TRUE_K, ca)
+            pts = dt.find_corners(img)
+            found.append(len(pts))
+            grid, mask = dt.lattice(pts, nx, ny)
+            if grid is None:
+                continue
+            ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+            tp, _ = pinhole.project(truth, TRUE_K, TRUE_DIST, v["R"], v["t"])
+            flat = mask.reshape(-1)
+            got = ref[flat]
+            near = np.linalg.norm(got[:, None, :] - tp[None, :, :], axis=2).argmin(axis=1)
+            d = got - tp[near]
+            r = tp[near] - np.array([cx, cy])
+            rn = np.linalg.norm(r, axis=1)
+            rn[rn == 0] = 1.0
+            bias.append(float(np.median(np.sum(d * r, axis=1) / rn)))
+            err.append(float(np.median(np.linalg.norm(d, axis=1))))
+        rows.append({"ca_frac": ca, "radial_bias_px": float(np.median(bias)) if bias else None,
+                     "corner_median_px": float(np.median(err)) if err else None,
+                     "corners_found_median": float(np.median(found)) if found else 0.0,
+                     "views": n_views})
     return rows
 
 

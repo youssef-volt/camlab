@@ -255,6 +255,29 @@ check("the README quotes the tilt failure table",
       _quoted in " ".join(open(os.path.join(os.path.dirname(os.path.dirname(
           os.path.abspath(__file__))), "README.md")).read().split()), _quoted)
 
+# chromatic aberration: no lens in the renderer, so the one omission that moves a corner is priced
+_ca_img = rd.render(bench.TRUE_K, bench.TRUE_DIST, rd.tilt_views(tilt_deg=21, n=1, seed=7)[0]["R"],
+                    rd.tilt_views(tilt_deg=21, n=1, seed=7)[0]["t"], bench.BOARD[0], bench.BOARD[1],
+                    bench.BOARD[2], bench.SIZE, supersample=2)
+check("a lens with no chromatic aberration changes nothing",
+      np.allclose(rd.add_chromatic_aberration(_ca_img, bench.TRUE_K, 0.0), _ca_img))
+_ca = bench.ca_sweep()
+check("chromatic aberration biases the corners outwards, and more of it biases them further",
+      _ca[0]["radial_bias_px"] < _ca[-1]["radial_bias_px"]
+      and _ca[-1]["radial_bias_px"] > 0.02, [(r["ca_frac"], r["radial_bias_px"]) for r in _ca])
+check("and it costs no corners",
+      all(r["corners_found_median"] >= 54 for r in _ca),
+      [r["corners_found_median"] for r in _ca])
+_ca_md = "| lateral CA | radial bias | corner error | corners found |"
+check("the README quotes the chromatic aberration table",
+      _ca_md in " ".join(open(os.path.join(os.path.dirname(os.path.dirname(
+          os.path.abspath(__file__))), "README.md")).read().split())
+      and all(("| %.2f%% | %+.3f px |" % (100.0 * r["ca_frac"], r["radial_bias_px"]))
+              in open(os.path.join(os.path.dirname(os.path.dirname(
+                  os.path.abspath(__file__))), "README.md")).read() for r in _ca),
+      [(r["ca_frac"], r["radial_bias_px"]) for r in _ca])
+
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
