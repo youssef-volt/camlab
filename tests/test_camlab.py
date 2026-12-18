@@ -220,12 +220,6 @@ check("CLI names the spoiled input and the missing input separately",
       "worst first\n  view 5" in stream.getvalue()
       and "views the lattice could not label: 1" in stream.getvalue(), stream.getvalue())
 
-print()
-if fails:
-    print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
-    sys.exit(1)
-print("all tests passed")
-
 
 # the board the fit is given has to be the board that was rendered
 _big = bench.one(noise=0.005, n_views=8, seed=0, board=(12, 9, 0.025))
@@ -234,3 +228,35 @@ check("a board with more corners reaches the calibration instead of crashing",
 _own = bench.one(noise=0.0, n_views=6, seed=0, board=(6, 5, 0.025))
 check("a smaller board fits cleanly when its own coordinates are used",
       _own.get("ok") is True and _own["focal_err_px"] < 5.0, _own.get("focal_err_px"))
+
+# the labelling says which gate stopped it, and the README quotes that table
+_stages = []
+_views = rd.tilt_views(tilt_deg=20, n=2, seed=7)
+for _k, _v in enumerate(_views):
+    _img = rd.render(bench.TRUE_K, bench.TRUE_DIST, _v["R"], _v["t"], bench.BOARD[0], bench.BOARD[1],
+                     bench.BOARD[2], bench.SIZE, supersample=2)
+    _g, _m, _info = dt.lattice(dt.find_corners(_img), bench.BOARD[0], bench.BOARD[1], diag=True)
+    _stages.append(_info)
+check("the labelling reports the stage it reached",
+      all(i["stage"] in ("ok", "transposed") for i in _stages)
+      and all(i["detected"] >= 54 and i["cells"] == 54 for i in _stages), _stages)
+
+_fail = bench.tilt_failures(tilts_deg=(50,))[0]
+check("the 50 degree views are lost inside the growth step, not at the seed",
+      _fail["views"] == 16 and _fail["labelled"] == 9 and _fail["growth_short"] == 6
+      and _fail["too_few_detections"] == 1 and _fail["no_affine_seed"] == 0, _fail)
+check("the tilt failure table adds up",
+      _fail["growth_short"] + _fail["too_few_detections"] + _fail["no_affine_seed"]
+      == _fail["views"] - _fail["labelled"], _fail)
+_quoted = "| 50 deg | %d | %d | %d | %d | %d | %d |" % (
+    _fail["views"], _fail["labelled"], _fail["transposed"], _fail["growth_short"],
+    _fail["too_few_detections"], _fail["no_affine_seed"])
+check("the README quotes the tilt failure table",
+      _quoted in " ".join(open(os.path.join(os.path.dirname(os.path.dirname(
+          os.path.abspath(__file__))), "README.md")).read().split()), _quoted)
+
+print()
+if fails:
+    print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
+    sys.exit(1)
+print("all tests passed")

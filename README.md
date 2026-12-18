@@ -166,10 +166,42 @@ at all, and the ones that do are missing the corners furthest from the camera. S
 to the lattice rather than the detector, and it is not gradual: 45 degrees still labels every view,
 50 loses half of them.
 
-The practical answer is about 40 degrees. Past that, either take more views at a gentler tilt or
-replace the growth with a projective ordering that knows the board's geometry. The corners used column
-also shows the milder version of the same thing: from 35 degrees on, the lattice drops a few corners
-even in the views it does label, 48 to 50 of 54.
+The practical answer is about 40 degrees. Past that, take more views at a gentler tilt. The corners
+used column also shows the milder version of the same thing: from 35 degrees on, the lattice drops a
+few corners even in the views it does label, 48 to 50 of 54.
+
+### Which gate the steep views fail at
+
+Counting lost views says where the lattice stops, not why. The labelling can report the stage it
+reached - too few detections to start, no affine seed set of twelve points, growth that stopped short
+of three quarters of the board, or a transposed return, which is not a failure - so the same views can
+be attributed instead of counted:
+
+```bash
+python3 -m camlab bench --only tiltfail
+```
+```
+| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 |
+| 45 deg | 16 | 16 | 6 | 0 | 0 | 0 |
+| 50 deg | 16 | 9 | 5 | 6 | 1 | 0 |
+```
+
+The seven views lost at 50 degrees are six that stopped inside the growth step and one that never had
+enough detections to start - 38 corners, just under the forty the labelling asks for before it begins.
+The affine seed never fails at any tilt here: on the views it does label at 50 degrees it still finds a
+median of 36 points sitting on an affine grid, well past the twelve it needs. Nor is the detector what
+loses them: the six that stopped inside growth had 41 to 51 of the 54 corners in hand. So the ceiling sits in
+the growth step, whose only rejection is the half-step radius: it predicts the next corner by
+extrapolating the last step along a row, and on a steeply tilted board that extrapolation overshoots
+the next corner by more than half a step near the far edge, where the rows are compressed hardest. A
+fix would have to change that radius, not the seed, and it would have to survive the corners the
+lattice already drops at 45 degrees.
+
+The transposed column is the part the labelled column hides: at 20 degrees seven of sixteen views come
+back with the board turned a quarter turn, and the retry that transposes the grid is what keeps them.
+Without it they would count as lost views at every tilt and the ceiling would look worse than it is.
 
 ## Limits
 
@@ -186,7 +218,9 @@ even in the views it does label, 48 to 50 of 54.
   Strongly tilted views are what make the focal length well conditioned, and the lattice growth here
   assumes neighbouring corners stay neighbours in the image, which a very oblique view breaks. The
   break is measured in the table above: every view labels at 45 degrees off straight down, 9 of 16 at
-  50, while the detector still finds 49 of the 54 corners there.
+  50, while the detector still finds 49 of the 54 corners there. The stage the labelling reaches
+  locates it: of the seven views lost at 50 degrees, six stop inside the growth step and one starts
+  with too few detections, and the affine seed never fails.
 - **Four distortion terms.** k1, k2, p1, p2 and nothing else: no k3, no thin prism, no fisheye model.
   A wide-angle lens needs a different model and this one would fit it badly.
 - **The bench is small.** Three seeds per row, medians rather than distributions, and one board size.

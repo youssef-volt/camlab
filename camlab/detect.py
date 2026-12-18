@@ -106,7 +106,7 @@ def find_corners(img, expected=None, sigma=0.8, radius=2, relative=0.02, half=3)
     return pts
 
 
-def lattice(points, nx, ny, tol=0.35):
+def lattice(points, nx, ny, tol=0.35, diag=False):
     """Label an unordered corner set as an (i, j) grid, up to a rotation of the basis.
 
     A perspective image of a square lattice is not an affine lattice: the steps shrink
@@ -123,10 +123,22 @@ def lattice(points, nx, ny, tol=0.35):
     A corner the detector missed leaves a hole in the grid rather than sinking the view:
     the mask says which cells were labelled, and a view that labelled less than three
     quarters of the board is rejected instead.
+
+    ``diag`` returns the stage the labelling reached as a third value, which is how the
+    tilt table says which gate a steeply tilted view fails at rather than only that it failed.
     """
     points = np.asarray(points, dtype=float).reshape(-1, 2)
+    info = {"detected": int(len(points)), "seed_points": 0, "cells": 0, "stage": "ok"}
+
+    def done(grid, mask, stage):
+        info["stage"] = stage
+        if grid is None:
+            return (None, None, info) if diag else (None, None)
+        info["cells"] = int(mask.sum())
+        return (grid, mask, info) if diag else (grid, mask)
+
     if len(points) < 0.75 * nx * ny:
-        return None, None
+        return done(None, None, "too_few_detections")
     centre = points.mean(axis=0)
     origin_idx = int(np.argmin(np.linalg.norm(points - centre, axis=1)))
     d = points - points[origin_idx]
@@ -150,7 +162,8 @@ def lattice(points, nx, ny, tol=0.35):
             if best is None or good.sum() > best[0]:
                 best = (int(good.sum()), B, good)
     if best is None or best[0] < 12:
-        return None, None
+        return done(None, None, "no_affine_seed")
+    info["seed_points"] = int(best[0])
     _, B, seed = best
     ij_seed = np.round(np.linalg.solve(B, d.T).T)[seed]
     ij_seed = ij_seed - ij_seed.min(axis=0)
@@ -205,9 +218,9 @@ def lattice(points, nx, ny, tol=0.35):
                 alt[jj, ii] = points[idx]
         alt_mask = np.isfinite(alt[..., 0])
         if alt_mask.sum() > mask.sum():
-            return np.transpose(alt, (1, 0, 2)), np.transpose(alt_mask)
-        return None, None
-    return grid, mask
+            return done(np.transpose(alt, (1, 0, 2)), np.transpose(alt_mask), "transposed")
+        return done(None, None, "growth_short")
+    return done(grid, mask, "ok")
 
 
 def _sample(img, xs, ys):

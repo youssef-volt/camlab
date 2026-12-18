@@ -16,6 +16,12 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 45 deg | 16 of 16 | 50 of 54 | 48 | 0.106 px |
 | 50 deg | 9 of 16 | 49 of 54 | 48 | 0.127 px |
 
+| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 |
+| 45 deg | 16 | 16 | 6 | 0 | 0 | 0 |
+| 50 deg | 16 | 9 | 5 | 6 | 1 | 0 |
+
 | views | focal error | principal point error | k1 error | k2 error |
 | --- | --- | --- | --- | --- |
 | 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |

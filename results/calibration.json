@@ -192,5 +192,43 @@
    "corners_used_median": 48.0,
    "corner_median_px": 0.1274647625123349
   }
+ ],
+ "tilt_fail": [
+  {
+   "tilt_deg": 20,
+   "views": 16,
+   "labelled": 16,
+   "transposed": 7,
+   "too_few_detections": 0,
+   "no_affine_seed": 0,
+   "growth_short": 0,
+   "seed_points_median": 52.0,
+   "cells_median": 54.0,
+   "corners_wanted": 54
+  },
+  {
+   "tilt_deg": 45,
+   "views": 16,
+   "labelled": 16,
+   "transposed": 6,
+   "too_few_detections": 0,
+   "no_affine_seed": 0,
+   "growth_short": 0,
+   "seed_points_median": 38.0,
+   "cells_median": 48.0,
+   "corners_wanted": 54
+  },
+  {
+   "tilt_deg": 50,
+   "views": 16,
+   "labelled": 9,
+   "transposed": 5,
+   "too_few_detections": 1,
+   "no_affine_seed": 0,
+   "growth_short": 6,
+   "seed_points_median": 36.0,
+   "cells_median": 48.0,
+   "corners_wanted": 54
+  }
  ]
 }

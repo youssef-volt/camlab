@@ -17,7 +17,8 @@ BOARD = (9, 6, 0.025)
 
 
 def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE,
-            diag=False, bad_view=None, bad_jitter_px=0.0, *, include_view_indices=False):
+            diag=False, bad_view=None, bad_jitter_px=0.0, *, include_view_indices=False,
+            lattice_diag=False):
     """Render the views and detect the corners: the input side of the pipeline.
 
     The corner error is measured against the nearest true corner rather than against the
@@ -32,7 +33,7 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
     """
     nx, ny, square = board
     truth_all = rd.board_corners(nx, ny, square)
-    out_px, out_mask, out_err, n_detected, view_indices = [], [], [], [], []
+    out_px, out_mask, out_err, n_detected, view_indices, lat_info = [], [], [], [], [], []
     rng = np.random.default_rng(seed)
     for k, v in enumerate(views):
         img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
@@ -40,7 +41,11 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
             img = rd.add_noise(img, noise, seed=seed * 1000 + k)
         pts = dt.find_corners(img)
         n_detected.append(len(pts))
-        grid, mask = dt.lattice(pts, nx, ny)
+        if lattice_diag:
+            grid, mask, info = dt.lattice(pts, nx, ny, diag=True)
+            lat_info.append(info)
+        else:
+            grid, mask = dt.lattice(pts, nx, ny)
         if grid is None:
             continue
         ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
@@ -62,6 +67,8 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
         result += (n_detected,)
     if include_view_indices:
         result += (view_indices,)
+    if lattice_diag:
+        result += (lat_info,)
     return result
 
 
@@ -184,6 +191,14 @@ def to_markdown(rep):
                             "%.3f px" % r["corner_median_px"] if r["corner_median_px"] is not None
                             else "none"))
         lines.append("")
+    if rep.get("tilt_fail"):
+        lines += ["| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed |",
+                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        for r in rep["tilt_fail"]:
+            lines.append("| %d deg | %d | %d | %d | %d | %d | %d |"
+                         % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
+                            r["growth_short"], r["too_few_detections"], r["no_affine_seed"]))
+        lines.append("")
     if rep.get("views"):
         lines += ["| views | focal error | principal point error | k1 error | k2 error |",
                   "| --- | --- | --- | --- | --- |"]
@@ -227,6 +242,48 @@ def tilt_sweep(tilts_deg=(20, 30, 35, 40, 45, 50), n_views=8, seeds=(0, 1), nois
             "corners_wanted": want,
             "corners_used_median": float(np.median(used)) if used else 0.0,
             "corner_median_px": float(np.median(corner_err)) if corner_err else None,
+        })
+    return rows
+
+
+def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
+    """Which gate of the lattice a steeply tilted view fails at.
+
+    ``tilt_sweep`` counts the views that come back labelled. This one runs the same views through
+    the same seeds and records the stage the labelling reached, so a lost view is attributed to a
+    cause instead of being counted: too few detections to start, no affine seed set of twelve
+    points, or growth that stopped short of three quarters of the board. A transposed return is not
+    a failure - the board came back rotated by a quarter turn, which is a pose, and the view is
+    labelled.
+    """
+    rows = []
+    nx, ny, _ = BOARD
+    want = nx * ny
+    for tilt in tilts_deg:
+        counts = {"ok": 0, "transposed": 0, "too_few_detections": 0, "no_affine_seed": 0,
+                  "growth_short": 0}
+        detected, seeds_pts, cells = [], [], []
+        for seed in seeds:
+            views = rd.tilt_views(tilt_deg=tilt, n=n_views, seed=seed + 7)
+            pxs, masks, err, found, info = observe(TRUE_K, TRUE_DIST, views, noise=noise,
+                                                  seed=seed, diag=True, lattice_diag=True)
+            for i in info:
+                counts[i["stage"]] = counts.get(i["stage"], 0) + 1
+                detected.append(i["detected"])
+                if i["stage"] in ("ok", "transposed"):
+                    seeds_pts.append(i["seed_points"])
+                    cells.append(i["cells"])
+        rows.append({
+            "tilt_deg": tilt,
+            "views": n_views * len(seeds),
+            "labelled": counts["ok"] + counts["transposed"],
+            "transposed": counts["transposed"],
+            "too_few_detections": counts["too_few_detections"],
+            "no_affine_seed": counts["no_affine_seed"],
+            "growth_short": counts["growth_short"],
+            "seed_points_median": float(np.median(seeds_pts)) if seeds_pts else 0.0,
+            "cells_median": float(np.median(cells)) if cells else 0.0,
+            "corners_wanted": want,
         })
     return rows
 
