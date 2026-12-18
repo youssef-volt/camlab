@@ -378,6 +378,63 @@ def ca_sweep(ca_fracs=(0.0, 0.0005, 0.001, 0.002, 0.004), n_views=6, seed=7, noi
     return rows
 
 
+def vignette_sweep(rolloffs=(0.0, 0.2, 0.5), n_views=6, seed=7, noise=0.005):
+    """What a lens's own fall-off costs a corner's position, against how far off axis it is.
+
+    The renderer has no lens, so nothing in it darkens towards the edge. A real one does, by the
+    cosine-fourth law at least, and a finite front element adds more. The measurement is a paired one:
+    the same corner is located twice, once in the image as rendered and once with the fall-off applied,
+    so the renderer's own quantisation and the noise cancel and what is left is the fall-off's doing.
+    """
+    nx, ny, _ = BOARD
+    truth = rd.board_corners(nx, ny, BOARD[2])
+    cx, cy = TRUE_K[0, 2], TRUE_K[1, 2]
+    bands = ((0.0, 120.0), (120.0, 200.0), (200.0, 400.0))
+    rows = []
+    for roll in rolloffs:
+        per_band = [[] for _ in bands]
+        found = []
+        for k, v in enumerate(rd.tilt_views(tilt_deg=21, n=n_views, seed=seed)):
+            img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                            supersample=2)
+            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+            dark = rd.add_vignetting(img, TRUE_K, natural=True, stop_rolloff=roll)
+            pts = dt.find_corners(img)
+            found.append(len(pts))
+            tp, _ = pinhole.project(truth, TRUE_K, TRUE_DIST, v["R"], v["t"])
+            for p in pts:
+                rn = float(np.hypot(p[0] - cx, p[1] - cy))
+                if rn >= bands[-1][1]:
+                    continue
+                before = dt.refine_symmetry(img, p[0], p[1])
+                after = dt.refine_symmetry(dark, p[0], p[1])
+                shift = float(np.hypot(before[0] - after[0], before[1] - after[1]))
+                for (lo, hi), bucket in zip(bands, per_band):
+                    if lo <= rn < hi:
+                        bucket.append(shift)
+                        break
+        row = {"stop_rolloff": roll,
+               "corners_found_median": float(np.median(found)) if found else 0.0}
+        for (lo, hi), bucket in zip(bands, per_band):
+            row["band_%d_%d_px" % (lo, hi)] = float(np.median(bucket)) if bucket else None
+        prof = rd.vignetting_profile(TRUE_K, SIZE, natural=True, stop_rolloff=roll)
+        row["corner_gain"] = prof["corner_gain"]
+        row["corner_angle_deg"] = prof["corner_angle_deg"]
+        rows.append(row)
+    return rows
+
+
+def vignette_markdown(rows):
+    lines = ["| lens fall-off at the frame corner | corner gain | corner shift, centre 120 px |"
+             " 120-200 px | 200 px out |",
+             "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %s | %.2f | %.3f px | %.3f px | %.3f px |" % (
+            "natural only" if r["stop_rolloff"] == 0.0 else "natural + %.0f%% stop" % (100 * r["stop_rolloff"]),
+            r["corner_gain"], r["band_0_120_px"], r["band_120_200_px"], r["band_200_400_px"]))
+    return "\n".join(lines)
+
+
 def render_sweep(supersamples=(2, 4, 8), board=BOARD, view_index=3, seed=0):
     """How much of the corner error is the renderer's own quantisation.
 

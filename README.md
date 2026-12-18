@@ -295,10 +295,48 @@ The detector does not lose corners to it at any setting: 54 found in every row, 
 channel shift is a mild blur rather than a displaced edge. That is the difference between this
 omission and the tilt one above, where the loss was whole views.
 
+## Vignetting, and why it costs the corner position nothing
+
+The Limits said there is no vignetting in the renderer. A real lens darkens towards the edge twice
+over: the cosine-fourth law, because an off-axis pixel sees the aperture obliquely and further away,
+and the stop's own roll-off once the front element stops fitting the off-axis cone. `add_vignetting`
+does both, with `tan theta = r / f` for the angle, and the measurement is paired: the same corner is
+located twice, once in the image as rendered and once with the fall-off applied, so the renderer's
+quantisation and the read noise cancel and what is left is the fall-off's doing.
+
+```bash
+python3 -m camlab bench --only vignette
+```
+
+<!-- vignette:start -->
+| lens fall-off at the frame corner | corner gain | corner shift, centre 120 px | 120-200 px | 200 px out |
+| ---: | ---: | ---: | ---: | ---: |
+| natural only | 0.57 | 0.002 px | 0.003 px | 0.004 px |
+| natural + 20% stop | 0.46 | 0.002 px | 0.003 px | 0.004 px |
+| natural + 50% stop | 0.29 | 0.002 px | 0.003 px | 0.004 px |
+<!-- vignette:end -->
+
+The frame corner sits 30 degrees off axis here, so the natural law alone takes it to 57% of the centre
+and a 50% stop takes it to 29%. That is a factor of three and a half in contrast, and the corner moves
+by less than a hundredth of a pixel - below the renderer's own 0.085 px floor, and identical to three
+decimals across the three fall-offs. The reason is in the locator: `refine_symmetry` finds a corner
+from the symmetry of the neighbourhood, which a smooth gain ramp does not disturb, and across a
+corner's five-pixel support the ramp is under a percent per pixel.
+
+So vignetting is a photometric effect and not a geometric one, and this bench cannot see it. What it
+would cost is detection margin rather than position - an edge dark enough to fall under the threshold -
+and this board at this exposure never gets there. That is a statement about this board, not about
+every board, and the Limits say so.
+
 ## Limits
 
 - **No real lens.** The camera is a model. There is no rolling shutter, no vignetting, no lens that
   was measured, and no sensor: the renderer produces a clean image with optional Gaussian noise.
+  Vignetting can be switched on (`add_vignetting`, `bench --only vignette`) and is priced there: the
+  cosine-fourth law takes the frame corner to 57% of the centre at 30 degrees off axis and a 50% stop
+  to 29%, and the corner's position moves by under a hundredth of a pixel at all three fall-offs,
+  because the locator is intensity-scale invariant. Vignetting here is a photometric effect, so what it
+  would cost is detection margin, which this board never runs out of.
   Lateral chromatic aberration can be switched on (`add_chromatic_aberration`, `bench --only ca`) and
   is priced there: 0.009 px of radial bias at a tenth of a percent on this board, 0.049 px at four
   tenths, both below the renderer's own floor, but the bias grows with image radius and this board
@@ -366,6 +404,6 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  35 checks, no pytest
+tests/test_camlab.py  56 checks, no pytest (about two and a half minutes)
 tools/make_figures.py every figure, rebuilt from results/
 ```

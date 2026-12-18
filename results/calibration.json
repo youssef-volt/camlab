@@ -267,5 +267,34 @@
    "corners_found_median": 54.0,
    "views": 6
   }
+ ],
+ "vignette": [
+  {
+   "stop_rolloff": 0.0,
+   "corners_found_median": 54.0,
+   "band_0_120_px": 0.0016581329341140332,
+   "band_120_200_px": 0.0032170636756000256,
+   "band_200_400_px": 0.004165842023564614,
+   "corner_gain": 0.5702439759360807,
+   "corner_angle_deg": 29.74488129694222
+  },
+  {
+   "stop_rolloff": 0.2,
+   "corners_found_median": 54.0,
+   "band_0_120_px": 0.0016581329341140332,
+   "band_120_200_px": 0.0032170636756000256,
+   "band_200_400_px": 0.004165842023564614,
+   "corner_gain": 0.45625460422779174,
+   "corner_angle_deg": 29.74488129694222
+  },
+  {
+   "stop_rolloff": 0.5,
+   "corners_found_median": 54.0,
+   "band_0_120_px": 0.0016581329341140332,
+   "band_120_200_px": 0.0032170636756000256,
+   "band_200_400_px": 0.004165842023564614,
+   "corner_gain": 0.28527054666535834,
+   "corner_angle_deg": 29.74488129694222
+  }
  ]
 }

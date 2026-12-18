@@ -133,6 +133,8 @@ def cmd_bench(args):
         rep["tilt_fail"] = bench.tilt_failures()
     if not args.only or "ca" in args.only:
         rep["ca"] = bench.ca_sweep()
+    if not args.only or "vignette" in args.only:
+        rep["vignette"] = bench.vignette_sweep()
     if not args.only or "k3" in args.only:
         rep["k3"] = bench.k3_sweep()
     if not args.only or "seeds" in args.only:
@@ -177,7 +179,7 @@ def main():
 
     b = sub.add_parser("bench", help="every table in the README, into results/")
     b.add_argument("--out", default="results")
-    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3"])
+    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "vignette"])
     b.add_argument("--seeds", type=int, default=3, help="seeds per row, starting at 0")
     b.add_argument("--views", type=int, default=8, help="views per calibration in the sweeps")
     b.set_defaults(func=cmd_bench)

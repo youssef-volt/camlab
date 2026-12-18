@@ -307,6 +307,24 @@ check("and the README says so, rather than claiming a wide lens would fit badly"
                         "README.md")).read())
 
 
+# vignetting: the cosine-fourth law, the stop's roll-off, and what neither costs the position
+_K = np.array([[520.0, 0.0, 320.0], [0.0, 520.0, 240.0], [0.0, 0.0, 1.0]])
+_prof = rd.vignetting_profile(_K, (640, 480), natural=True, stop_rolloff=0.0)
+check("the natural fall-off is cos^4 of the corner angle, near enough",
+      abs(_prof["corner_gain"] - np.cos(np.radians(_prof["corner_angle_deg"])) ** 4) < 1e-6,
+      (_prof["corner_gain"], _prof["corner_angle_deg"]))
+check("a stop makes the corner darker than the natural law alone",
+      rd.vignetting_profile(_K, (640, 480), stop_rolloff=0.5)["corner_gain"] < _prof["corner_gain"] - 0.1,
+      rd.vignetting_profile(_K, (640, 480), stop_rolloff=0.5)["corner_gain"])
+check("vignetting leaves the centre alone",
+      abs(rd.vignetting_profile(_K, (640, 480), stop_rolloff=0.5)["centre_gain"] - 1.0) < 1e-9)
+_flat = np.ones((480, 640))
+_dark = rd.add_vignetting(_flat, _K, natural=True, stop_rolloff=0.5)
+check("and it darkens the image, so the detector is being asked a harder question",
+      _dark.mean() < 0.85 * _flat.mean(), (float(_dark.mean()), float(_flat.mean())))
+
+
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))

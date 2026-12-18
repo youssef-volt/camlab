@@ -9,6 +9,8 @@ the edges from aliasing into the corner detector.
 The point is not pretty pictures. It is that the calibration that follows can be
 scored against the camera it was rendered with, instead of against a claim.
 """
+import math
+
 import numpy as np
 
 from . import pinhole
@@ -141,6 +143,54 @@ def _bilinear(img, us, vs):
     out = (img[v0, u0] * (1 - du) * (1 - dv) + img[v0, u0 + 1] * du * (1 - dv)
            + img[v0 + 1, u0] * (1 - du) * dv + img[v0 + 1, u0 + 1] * du * dv)
     return out
+
+
+def add_vignetting(img, K, natural=True, stop_rolloff=0.0):
+    """Darken the frame towards its corners, the way a real lens does.
+
+    Two mechanisms, both geometric. The natural one is the cosine-fourth law: a pixel at angle
+    ``theta`` off the optical axis collects ``cos^4 theta`` of the light a pixel on the axis does, from
+    the projection's own obliquity and the inverse-square fall. The second is the stop: a lens barrel
+    with a finite front element starts to clip the off-axis cone, which adds a steeper roll-off beyond
+    the angle where the cone no longer fits - modelled here as a smooth fall over the last fifth of the
+    field that reaches ``stop_rolloff`` of extra loss at the corner, and zero means an ideal,
+    infinitely large front element.
+
+    ``theta`` comes from the pixel radius and the focal length, ``tan theta = r / f``, so a short lens
+    on a wide frame is where this bites. The board is black and white, so a darker corner is a corner
+    with less contrast, not a corner in the wrong place: what it costs is detector accuracy.
+    """
+    height, width = img.shape
+    fx = K[0, 0]
+    cx, cy = K[0, 2], K[1, 2]
+    ys, xs = np.mgrid[0:height, 0:width]
+    radius = np.hypot(xs - cx, ys - cy)
+    theta = np.arctan2(radius, fx)
+    gain = np.ones_like(img)
+    if natural:
+        gain = np.cos(theta) ** 4
+    if stop_rolloff > 0.0:
+        theta_max = float(theta.max())
+        knee = theta_max * (1.0 - 0.2)
+        if theta_max > knee:
+            fall = np.clip((theta - knee) / (theta_max - knee), 0.0, 1.0)
+            # a smooth roll-off past the knee, reaching `stop_rolloff` of extra loss at the corner
+            gain = gain * (1.0 - stop_rolloff * 0.5 * (1.0 - np.cos(np.pi * fall)))
+    return np.clip(img * gain, 0.0, 1.0)
+
+
+def vignetting_profile(K, size, natural=True, stop_rolloff=0.0):
+    """The gain at the centre and at the frame's corner, for a table."""
+    width, height = size
+    img = np.ones((height, width))
+    out = add_vignetting(img, K, natural=natural, stop_rolloff=stop_rolloff)
+    fx = K[0, 0]
+    cx, cy = K[0, 2], K[1, 2]
+    # the corner pixel's own radius, not the frame's half-diagonal: they differ by a pixel
+    corner = math.hypot(width - 1 - cx, height - 1 - cy)
+    theta = math.atan2(corner, fx)
+    return {"corner_gain": float(out[-1, -1]), "corner_angle_deg": math.degrees(theta),
+            "centre_gain": float(out[height // 2, width // 2])}
 
 
 def add_noise(img, sigma=0.0, seed=0):
