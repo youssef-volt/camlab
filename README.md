@@ -170,6 +170,32 @@ The practical answer is about 40 degrees. Past that, take more views at a gentle
 used column also shows the milder version of the same thing: from 35 degrees on, the lattice drops a
 few corners even in the views it does label, 48 to 50 of 54.
 
+### What one seed cannot say
+
+The renderer's quantisation is quoted as three numbers - 0.128 px at two samples per pixel, 0.085 at
+four, 0.076 at eight - and they came from one view at one seed each. Three numbers with no spread
+cannot say whether the ordering is the renderer's or the seed's, so `bench.render_seed_sweep` runs
+twelve seeds of the same measurement at all three settings:
+
+```
+| supersamples | seeds | mean corner error | 95% interval | min | max |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 12 | 0.138 px | +/- 0.007 px | 0.122 px | 0.158 px |
+| 4 | 12 | 0.087 px | +/- 0.004 px | 0.078 px | 0.102 px |
+| 8 | 12 | 0.072 px | +/- 0.005 px | 0.061 px | 0.093 px |
+```
+
+The ordering survives on the mean, and each step is several times its own interval: two to four
+samples is worth 0.051 px and four to eight 0.015 px, both far outside the +/- 0.004 and +/- 0.005
+around them. What does not survive is the claim read as a property of any single image. The seed to
+seed spread at four samples is 0.010 px, two thirds of the whole four-to-eight gain, and a paired
+comparison over the twelve seeds puts eight samples ahead on average (-0.015 px) but not in every
+seed. So "it flattens after four" is a statement about the mean over twelve draws, and the number
+worth quoting for this pipeline is 0.087 +/- 0.004 px at four samples rather than 0.085 from one.
+
+This is the one place in the repository where a claim had a distribution behind it and was quoted as a
+point. The other tables are still three seeds per row and still medians, and the Limits say so.
+
 ### Which gate the steep views fail at
 
 Counting lost views says where the lattice stops, not why. The labelling can report the stage it
@@ -262,8 +288,11 @@ omission and the tilt one above, where the loss was whole views.
   with too few detections, and the affine seed never fails.
 - **Four distortion terms.** k1, k2, p1, p2 and nothing else: no k3, no thin prism, no fisheye model.
   A wide-angle lens needs a different model and this one would fit it badly.
-- **The bench is small.** Three seeds per row, medians rather than distributions, and one board size.
-  It is enough to see the ridge and the noise trend, not enough to state a confidence interval.
+- **The bench is small, except where it is not.** The renderer's quantisation claim has twelve seeds
+  behind it and a 95% interval: 0.087 +/- 0.004 px at four samples per pixel, with a seed-to-seed
+  spread of 0.010 px that is two thirds of the whole four-to-eight gain. Every other table is three
+  seeds per row and a median, and one board size throughout: enough to see a ridge and a trend, not
+  enough to state an interval.
 
 ## Reproduce it
 

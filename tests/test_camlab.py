@@ -278,6 +278,23 @@ check("the README quotes the chromatic aberration table",
       [(r["ca_frac"], r["radial_bias_px"]) for r in _ca])
 
 
+# the renderer's quantisation claim, with a spread behind it
+_seeds = bench.render_seed_sweep(seeds=tuple(range(6)))
+check("more supersampling is better on the mean, at every step",
+      _seeds[0]["mean_px"] > _seeds[1]["mean_px"] > _seeds[2]["mean_px"],
+      [round(r["mean_px"], 3) for r in _seeds])
+check("and each step is larger than its own 95% interval",
+      (_seeds[0]["mean_px"] - _seeds[1]["mean_px"]) > max(_seeds[0]["ci95_px"], _seeds[1]["ci95_px"])
+      and (_seeds[1]["mean_px"] - _seeds[2]["mean_px"]) > max(_seeds[1]["ci95_px"],
+                                                             _seeds[2]["ci95_px"]),
+      [(round(r["mean_px"], 3), round(r["ci95_px"], 3)) for r in _seeds])
+_readme_seeds = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                  "README.md")).read()
+check("the README quotes the seed sweep and says what one seed cannot",
+      "What one seed cannot say" in _readme_seeds
+      and "0.087 +/- 0.004 px" in _readme_seeds)
+
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))

@@ -199,6 +199,8 @@ def to_markdown(rep):
                          % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
                             r["growth_short"], r["too_few_detections"], r["no_affine_seed"]))
         lines.append("")
+    if rep.get("render_seeds"):
+        lines += [render_seed_markdown(rep["render_seeds"]), ""]
     if rep.get("ca"):
         lines += ["| lateral CA | radial bias | corner error | corners found |",
                   "| ---: | ---: | ---: | ---: |"]
@@ -371,3 +373,55 @@ def render_sweep(supersamples=(2, 4, 8), board=BOARD, view_index=3, seed=0):
                      "p90_px": float(np.percentile(d, 90)),
                      "max_px": float(d.max())})
     return rows
+
+
+def render_seed_sweep(seeds=tuple(range(12)), supersamples=(2, 4, 8), board=BOARD, noise=0.005):
+    """The renderer's quantisation claim, with a spread instead of a single median.
+
+    ``render_sweep`` reports one view at one seed per supersampling setting, and the README quotes the
+    ordering it shows - 0.128 px at two samples, 0.085 at four, 0.076 at eight. Three numbers with no
+    spread cannot say whether that ordering is a property of the renderer or of the seed that was
+    drawn. This runs twelve seeds of the same measurement at all three settings, so the ordering can
+    be checked per seed and the difference quoted with a confidence interval.
+    """
+    K = TRUE_K
+    nx, ny, square = board
+    corners = rd.board_corners(nx, ny, square)
+    rows = []
+    for ss in supersamples:
+        per_seed = []
+        for seed in seeds:
+            v = rd.default_views(n=4, seed=seed + 7)[1]
+            img = rd.render(K, TRUE_DIST, v["R"], v["t"], nx, ny, square, SIZE, supersample=ss,
+                            block_rows=16)
+            img = rd.add_noise(img, noise, seed=seed)
+            truth, _ = pinhole.project(corners, K, TRUE_DIST, v["R"], v["t"])
+            pts = dt.find_corners(img)
+            grid, mask = dt.lattice(pts, nx, ny)
+            if grid is None:
+                per_seed.append(None)
+                continue
+            ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+            flat = mask.reshape(-1)
+            d = np.linalg.norm(ref[flat][:, None, :] - truth[None, :, :], axis=2).min(axis=1)
+            per_seed.append(float(np.median(d)))
+        good = [x for x in per_seed if x is not None]
+        n = len(good)
+        mean = float(np.mean(good)) if good else None
+        sd = float(np.std(good, ddof=1)) if n > 1 else 0.0
+        half = 2.201 * sd / np.sqrt(n) if n > 1 else 0.0   # t(0.975, 11)
+        rows.append({"supersample": ss, "seeds": n, "unlabelled": len(per_seed) - n,
+                     "mean_px": mean, "sd_px": sd, "ci95_px": float(half),
+                     "min_px": float(min(good)) if good else None,
+                     "max_px": float(max(good)) if good else None,
+                     "per_seed": per_seed})
+    return rows
+
+
+def render_seed_markdown(rows):
+    out = ["| supersamples | seeds | mean corner error | 95% interval | min | max |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %d | %d | %.3f px | +/- %.3f px | %.3f px | %.3f px |" % (
+            r["supersample"], r["seeds"], r["mean_px"], r["ci95_px"], r["min_px"], r["max_px"]))
+    return "\n".join(out)
