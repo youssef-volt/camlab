@@ -1,4 +1,5 @@
 """Runnable without pytest: python3 tests/test_camlab.py"""
+import ast
 import json
 import os
 import sys
@@ -400,12 +401,22 @@ check("the README quotes the wide table results/calibration.json holds",
       bench.wide_k3_markdown(_wide_rows) in _readme_wide)
 _narrow = [r for r in _wide_rows if r["scale"] == 1.0]
 _wide = [r for r in _wide_rows if r["scale"] == 0.5 and r["k3"] == 0.0][0]
-check("the narrow rows are the bench's own accuracy and the wide row is not",
-      max(r["rms_px"] for r in _narrow) < 0.2 and _wide["rms_px"] > 1.0
-      and _wide["focal_err_px"] > 100.0, (_wide["rms_px"], _wide["focal_err_px"]))
+check("the wide rows are as accurate as the narrow ones, on the views that could be placed",
+      max(r["rms_px"] for r in _narrow) < 0.2 and _wide["rms_px"] < 0.2
+      and _wide["focal_err_px"] < 5.0 and _wide["views_used"] < 12,
+      (_wide["rms_px"], _wide["focal_err_px"], _wide["views_used"]))
+check("a framing the labeller cannot place is refused rather than answered",
+      not any(r["ok"] for r in _wide_rows if r["scale"] == 0.35),
+      [r["ok"] for r in _wide_rows if r["scale"] == 0.35])
+_here = os.path.abspath(__file__)
+_n_checks = sum(1 for _n in ast.walk(ast.parse(open(_here).read()))
+                if isinstance(_n, ast.Call) and getattr(_n.func, "id", None) == "check")
+check("the README states how many checks this file runs",
+      ("%d checks" % _n_checks) in open(os.path.join(os.path.dirname(os.path.dirname(_here)),
+                                                     "README.md")).read(), _n_checks)
 _flat = " ".join(_readme_wide.split())
-check("the README states the failure, not just the table",
-      "%.0f px out" % round(_wide["focal_err_px"]) in _flat and "0.114" in _flat)
+check("the README states what the wide framing does now, not only the table",
+      "434.7 px" in _flat and "0.114" in _flat and "refuses" in _flat.lower())
 
 check("the condition number of the intrinsics barely moves with the framing",
       bench.framing_condition(1.0) < bench.framing_condition(0.6) < 2.0 * bench.framing_condition(1.0),

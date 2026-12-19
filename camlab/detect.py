@@ -223,6 +223,72 @@ def lattice(points, nx, ny, tol=0.35, diag=False):
     return done(grid, mask, "ok")
 
 
+def _homography(src, dst):
+    """Least-squares DLT from four or more point pairs, src and dst both (N, 2)."""
+    src = np.asarray(src, dtype=float)
+    dst = np.asarray(dst, dtype=float)
+    A = []
+    for (x, y), (u, v) in zip(src, dst):
+        A.append([-x, -y, -1.0, 0.0, 0.0, 0.0, u * x, u * y, u])
+        A.append([0.0, 0.0, 0.0, -x, -y, -1.0, v * x, v * y, v])
+    _, _, vt = np.linalg.svd(np.asarray(A))
+    return vt[-1].reshape(3, 3)
+
+
+def _apply_h(H, pts):
+    pts = np.asarray(pts, dtype=float)
+    hom = np.column_stack([pts, np.ones(len(pts))]) @ H.T
+    return hom[:, :2] / hom[:, 2:3]
+
+
+def assign_by_homography(points, grid, mask, min_corners=12, max_residual=2.0):
+    """Attach every detection to a board corner through a homography, or reject the view.
+
+    The labelling that comes out of :func:`lattice` is only right if its growth happened to run in
+    the board's own direction, and at a wide framing it sometimes does not: a growth that starts at
+    the far corner returns the board reversed, and one that doubles back returns it scrambled. A
+    chessboard under a perspective camera is a plane, so the confident labels give a homography, and
+    the homography says where every board corner should be. Each detection then takes the board
+    corner it lands nearest, one to one, and the view is refused when the residuals say the
+    assignment is not a lattice - which is the honest answer for a view the labeller cannot place.
+
+    Returns (grid, mask, residual_px) or (None, None, residual).
+    """
+    points = np.asarray(points, dtype=float).reshape(-1, 2)
+    ny, nx = mask.shape
+    src = np.array([[ii, jj] for jj in range(ny) for ii in range(nx) if mask[jj, ii]], dtype=float)
+    dst = np.array([grid[jj, ii] for jj in range(ny) for ii in range(nx) if mask[jj, ii]], dtype=float)
+    if len(src) < max(min_corners, 4):
+        return None, None, float("inf")
+    H = _homography(src, dst)
+    board = np.array([[ii, jj] for jj in range(ny) for ii in range(nx)], dtype=float)
+    pred = _apply_h(H, board)
+    if not np.all(np.isfinite(pred)):
+        return None, None, float("inf")
+    d = np.linalg.norm(points[:, None, :] - pred[None, :, :], axis=2)
+    order = np.argsort(d, axis=None)
+    taken_pt, taken_cell, pair = set(), set(), {}
+    for flat in order:
+        i, c = divmod(int(flat), len(pred))
+        if i in taken_pt or c in taken_cell:
+            continue
+        if d[i, c] > 0.5 * np.median(np.linalg.norm(np.diff(pred, axis=0), axis=1)[np.isfinite(np.diff(pred, axis=0)).all(axis=1)]):
+            break
+        taken_pt.add(i); taken_cell.add(c); pair[c] = i
+    if len(pair) < max(min_corners, 0.75 * nx * ny):
+        return None, None, float("inf")
+    out = np.full((ny, nx, 2), np.nan)
+    res = []
+    for c, i in pair.items():
+        jj, ii = divmod(c, nx)
+        out[jj, ii] = points[i]
+        res.append(d[i, c])
+    residual = float(np.median(res))
+    if residual > max_residual:
+        return None, None, residual
+    return out, np.isfinite(out[..., 0]), residual
+
+
 def _sample(img, xs, ys):
     """Bilinear sample, indices clipped to the image, and a non-finite point sampled as NaN.
 

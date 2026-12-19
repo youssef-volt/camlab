@@ -376,43 +376,40 @@ python3 -m camlab bench --only wide
 | 1.00x | 700 px | 254 px | 0.36 | 0.00 | 12 | 0.097 px | 0.23 px | 1.34 px |
 | 1.00x | 700 px | 254 px | 0.36 | 0.06 | 12 | 0.097 px | 0.34 px | 1.26 px |
 | 1.00x | 700 px | 254 px | 0.36 | 0.15 | 12 | 0.097 px | 0.17 px | 1.21 px |
-| 0.50x | 350 px | 291 px | 0.83 | 0.00 | 12 | 5.515 px | 415.93 px | 196.61 px |
-| 0.50x | 350 px | 291 px | 0.83 | 0.06 | 11 | 5.303 px | 251.01 px | 5.62 px |
-| 0.50x | 350 px | 291 px | 0.83 | 0.15 | 10 | 4.823 px | 221.01 px | 15.67 px |
-| 0.35x | 245 px | 341 px | 1.39 | 0.00 | 6 | 10.545 px | 167.95 px | 101.85 px |
-| 0.35x | 245 px | 341 px | 1.39 | 0.06 | 7 | 6.585 px | 30.65 px | 27.52 px |
-| 0.35x | 245 px | 341 px | 1.39 | 0.15 | 6 | 11.949 px | 35.73 px | 41.37 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.00 | 4 | 0.081 px | 0.89 px | 0.56 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.06 | 4 | 0.084 px | 0.87 px | 0.26 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.15 | 4 | 0.083 px | 0.93 px | 0.62 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.00 | 2 | calibration failed | - | - |
+| 0.35x | 245 px | 341 px | 1.39 | 0.06 | 2 | calibration failed | - | - |
+| 0.35x | 245 px | 341 px | 1.39 | 0.15 | 1 | calibration failed | - | - |
 ```
 
-The k3 column is not the story. What the table says is that the pipeline stops working at a wide
-framing before the fifth distortion term has a chance to matter: at 0.50x with k3 = 0, where the
-four-term model is *exactly* right, the fit already reads 5.5 px of residual and a focal length 416 px
-out. So the wide-angle question cannot be answered by adding a term to the model.
+The k3 column is still not the story, but the reason changed when the labeller was fixed. At 0.50x
+with k3 = 0, where the four-term model is *exactly* right, this pipeline used to read 5.5 px of
+residual and a focal length 416 px out; it now reads 0.081 px and 0.9 px, on four views. And k3 stops
+mattering the way the Limits always said it would: 0.15 moves the rms from 0.081 to 0.083 px at 0.50x
+and leaves 0.097 px at 1.00x, because the board reaches r/f = 0.83 and `r^6` is still small beside
+k1's `r^2` there.
 
-Three measurements say where the failure is not. The corner locator is as good wide as narrow - 0.114
-px median corner error at 0.50x against 0.110 at 1.00x - so the detector is not what breaks. Given the
-*exact* projections instead of detected ones, the calibrator recovers the true camera to 0.0000 px at
-every one of these framings, so the model and its inverse are consistent. And the answers scatter
-rather than drift: three seeds at 0.60x, all with k3 = 0, land 380, 165 and 284 px from the true focal
-length, with principal-point errors of 190, 7 and 16 px. A systematic error would repeat; this is the
-fit landing somewhere different each time.
+What the table shows now is a pipeline that either places a view or refuses it. At 0.50x four of the
+twelve views can be assigned to the board, and the calibration is as good as it is at 1.00x; at 0.35x
+only one or two can, and the calibration declines rather than returning a camera it cannot justify.
+That is the honest shape of the answer for a lens this wide on this board: at 0.35x the board's own
+corners reach r/f = 1.39, and the corners that would constrain the fit are the ones outside the board.
 
-So the remaining explanation is not the solver's path. It is the correspondence: at this framing the
-lattice labelling attaches detected corners to the wrong board points on some views, and the fit is
-then asked to reconcile correspondences that disagree between views. The measurement: take the same
-0.50x run and, for each view, attach every detected corner to the board corner it is actually
-nearest - nothing else changes, same corners, same noise, same solver, same model - and the focal
-length error falls from 434.7 px to 6.2 px while the rms goes from 5.515 to 3.727. Attaching them
-correctly is worth 428 of the 435 px. The corner error cannot see this, which is why it was read as
-exoneration: it measures how good a corner is, never whether it is attached to the right one. The
-labelling's own traversal shows it - view 0 of that run comes back in exactly reverse order, 47 down
-to 0 with two rows doubled, while view 8 comes back in the board's order. A rotated basis is a
-rolled camera only if every view rolls the same way; when views disagree there is no pose that fixes
-it. So the next thing to fix is the labeller: establish the correspondence from the board's own
-pattern and refuse a view that cannot be placed, rather than return an order it cannot justify.
-Until the labeller does that, the Limits entry says what is true: a wide-angle lens is untested here,
-and the blocker is the correspondence at a large normalised radius rather than the number of
-distortion terms.
+The reason the old table read the way it did was the labeller, not the model and not the solver.
+`lattice` returns a labelling defined only up to the grid's symmetries, which is sound if every view
+rolls the same way - and at a wide framing the growth sometimes starts at the far corner, and
+sometimes doubles back and takes the same corner twice. The calibration was then asked to reconcile
+correspondences that disagree between views, and it did the best it could with them. Fixing only the
+correspondence, with the truth in hand, moved the focal error from 434.7 px to 6.2 px: that is what
+said where the fault was. `assign_by_homography` is the same idea without the truth - it fits the
+homography the confident labels define, projects the whole board through it, attaches each detection
+to the board corner it lands nearest one to one, and refuses the view when the residuals say that
+assignment is not a lattice. That is what turns 434.7 px into 0.9 px.
+
+The corner error could not see any of this, which is why it was read as exoneration: it measures how
+good a corner is, never whether it is attached to the right one.
 
 ## Limits
 
@@ -443,28 +440,20 @@ distortion terms.
   50, while the detector still finds 49 of the 54 corners there. The stage the labelling reaches
   locates it: of the seven views lost at 50 degrees, six stop inside the growth step and one starts
   with too few detections, and the affine seed never fails.
-- **Four distortion terms, and the wide lens fails for a reason that is not the fifth one.** k1, k2,
-  p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to one
-  where the board reaches 341 px and the `r^6` term is 500 times larger, and the finding is that the
-  calibration stops working before k3 matters: at 0.50x with the four-term model exactly right the
-  residual is already 5.5 px and the focal length 416 px out, while the corner locator is as
-  accurate as it is narrow (0.114 px against 0.110) and exact projections still calibrate exactly.
-  The answers scatter across seeds rather than drifting, so it is the labeller's correspondence at a
-  large normalised radius - the next thing to fix - and not the missing term. A thin prism can be
+- **Four distortion terms, and the wide lens is limited by the board rather than by the fifth term.**
+  k1, k2, p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to
+  one where the board reaches r/f = 0.83 and then 1.39, and the finding is that the four-term model is
+  not what stops it: at 0.50x, where the model is exactly right, the calibration returns the focal
+  length to 0.9 px on four views, and a true k3 of 0.15 moves the residual by 0.002 px. What limits a
+  wider lens here is the board - at 0.35x only one or two of the twelve views can be placed, so the
+  calibration declines instead of answering. Getting to that answer needed the labeller fixed first:
+  the correspondence between detected corners and board corners was inconsistent between views, which
+  was worth 434.7 px of focal error and had been mistaken for the solver's path. A thin prism can be
   rendered with (`bench.prism_sweep`, `bench --only prism`) and is priced above: it leaves the
   reprojection error flat - 0.095 px at the largest one against 0.097 without - while the principal
   point error grows from 1.3 px to 27.9 px, so a decentred element is invisible to the residual and
-  shows up only in the intrinsics. The renderer can be given a k3 to render with (`bench.k3_sweep`),
-  and at this bench's framing it changes nothing - 0.06 moves the rms by under a thousandth of a
-  pixel - because the board only reaches 230 px from the centre where `r^6` is a thousand times
-  smaller than the k1 term. A board wide enough to reach the corners puts corners outside the image
-  and the calibration degrades for that reason instead. So a wide-angle lens is untested here, not
-  shown to fit badly: that needs a bigger sensor or a shorter lens. **The bench is small, except
-  where it is not.** The renderer's quantisation claim has twelve seeds behind it and a 95%
-  interval: 0.087 +/- 0.004 px at four samples per pixel, with a seed-to-seed spread of 0.010 px
-  that is two thirds of the whole four-to-eight gain. Every other table is three seeds per row and a
-  median, and one board size throughout: enough to see a ridge and a trend, not enough to state an
-  interval.
+  shows up only in the intrinsics. A board that reaches the corners of a 12 MP sensor is still not
+  something this bench has, so a real wide-angle lens is untested here rather than shown to fit badly.
 
 ## What a rolling shutter does to the frame
 
@@ -541,7 +530,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  60 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  74 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

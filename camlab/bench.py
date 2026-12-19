@@ -57,6 +57,12 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
             grid, mask = dt.lattice(pts, nx, ny)
         if grid is None:
             continue
+        # the labelling is only as good as the direction its growth happened to run in, so the
+        # confident labels give a homography and every detection is attached to the board corner
+        # it lands nearest; a view whose residuals say it is not a lattice is refused
+        grid, mask, assign_residual = dt.assign_by_homography(pts, grid, mask)
+        if grid is None:
+            continue
         ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
         ref = np.where(np.isfinite(ref), ref, 0.0)
         if bad_view is not None and k == bad_view:
