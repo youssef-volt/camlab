@@ -274,6 +274,8 @@ def to_markdown(rep):
                          % (r["noise"], rep.get("noise_views", 12), r["rms_px"], r["focal_err_px"],
                             r["principal_err_px"], r["k1"], r["k2"]))
         lines.append("")
+    if rep.get("wide_k3"):
+        lines += [wide_k3_markdown(rep["wide_k3"]), ""]
     if rep.get("tilt"):
         lines += ["| tilt from straight down | views labelled | corners found | corners used | corner error |",
                   "| --- | --- | --- | --- | --- |"]
@@ -649,4 +651,119 @@ def render_seed_markdown(rows):
     for r in rows:
         out.append("| %d | %d | %.3f px | +/- %.3f px | %.3f px | %.3f px |" % (
             r["supersample"], r["seeds"], r["mean_px"], r["ci95_px"], r["min_px"], r["max_px"]))
+    return "\n".join(out)
+
+
+#: how much closer the camera is brought for the wide-angle test, as a fraction of the standoff
+WIDE_SCALES = (1.0, 0.5, 0.35)
+#: the fifth term the four-term model does not have, at the sizes a real wide lens carries
+WIDE_K3S = (0.0, 0.06, 0.15)
+
+
+def scaled_views(scale, n=12, seed=7, board=BOARD):
+    """The default ring brought ``scale`` times closer to the board.
+
+    A shorter lens on the same sensor sees the same board in the same pixels only if the camera is
+    also that much closer, so scaling the pose and the focal length together keeps the framing and
+    changes one thing: the normalised image radius, which is what a distortion term is written in.
+    At ``scale`` 0.5 the focal length is half and the radius is twice as large, so the ``r^6`` term is
+    64 times what it was at the same pixel position.
+    """
+    nx, ny, square_m = board
+    target = np.array([(nx * square_m) / 2.0, (ny * square_m) / 2.0, 0.0])
+    out = []
+    for view in rd.default_views(nx=nx, ny=ny, square_m=square_m, n=n, seed=seed):
+        eye = target + scale * (view["eye"] - target)
+        R, t = rd.look_at(eye, target)
+        out.append({"R": R, "t": t, "eye": eye})
+    return out
+
+
+def reach_px(views, K, board=BOARD):
+    """The farthest board corner from the principal point, in pixels, over the whole ring."""
+    pts = rd.board_corners(board[0], board[1], board[2])
+    best = 0.0
+    for view in views:
+        px, _ = pinhole.project(pts, K, (0.0, 0.0, 0.0, 0.0), view["R"], view["t"])
+        radius = np.hypot(px[:, 0] - K[0][2], px[:, 1] - K[1][2])
+        best = max(best, float(np.max(radius)))
+    return best
+
+
+def wide_k3_sweep(scales=WIDE_SCALES, k3s=WIDE_K3S, n_views=12, seed=0, noise=0.005):
+    """The k3 the four-term model cannot fit, at framings where the board reaches the corners.
+
+    The Limits say k3 changes nothing at this bench's framing because the board only reaches 230 px,
+    where ``r^6`` is a thousand times smaller than the k1 term - and that a wide-angle lens is
+    therefore untested rather than shown to fit badly. This brings the camera closer and shortens the
+    focal length together, which leaves the framing alone and doubles or triples the normalised
+    radius, and asks the same question again where the answer should be different.
+    """
+    rows = []
+    for scale in scales:
+        K = pinhole.camera_matrix(TRUE_K[0, 0] * scale, TRUE_K[1, 1] * scale,
+                                  TRUE_K[0, 2], TRUE_K[1, 2])
+        views = scaled_views(scale, n=n_views, seed=seed + 7)
+        reach = reach_px(views, K)
+        for k3 in k3s:
+            rep = one(noise=noise, n_views=n_views, K=K, views=views, seed=seed,
+                      dist=tuple(TRUE_DIST) + (k3,))
+            rows.append({"scale": scale, "focal_px": float(K[0, 0]), "reach_px": reach,
+                         "reach_over_f": reach / float(K[0, 0]), "k3": k3,
+                         "ok": rep.get("ok", False), "rms_px": rep.get("rms_px"),
+                         "focal_err_px": rep.get("focal_err_px"),
+                         "principal_err_px": rep.get("principal_err_px"),
+                         "corner_median_px": rep.get("corner_median_px"),
+                         "views_used": rep.get("views_used")})
+    return rows
+
+
+def framing_condition(scale, n_views=12, seed=7, board=BOARD, step=1e-6):
+    """How well the framing separates the focal length from the distortion, as a condition number.
+
+    The corner positions are a function of the intrinsics and the distortion; at a large normalised
+    radius the ``k1 r^2`` term and a change in focal length push the corners outward in nearly the
+    same way, so the two become hard to tell apart and a hundredth of a pixel of corner error is
+    enough to move the focal length by hundreds. This is the condition number of the pixel Jacobian
+    in ``(fx, cx, k1, k2)`` with the poses held at their true values - a property of the framing, not
+    of the data, which is what makes it the right number to explain a failure with.
+    """
+    K = pinhole.camera_matrix(TRUE_K[0, 0] * scale, TRUE_K[1, 1] * scale, TRUE_K[0, 2], TRUE_K[1, 2])
+    views = scaled_views(scale, n=n_views, seed=seed + 7)
+    pts = rd.board_corners(board[0], board[1], board[2])
+
+    def pixels(params):
+        fx, cx, k1, k2 = params
+        kk = pinhole.camera_matrix(fx, fx, cx, K[1, 2])
+        dist = (k1, k2, TRUE_DIST[2], TRUE_DIST[3])
+        out = []
+        for view in views:
+            px, _ = pinhole.project(pts, kk, dist, view["R"], view["t"])
+            out.append(px)
+        return np.concatenate(out, axis=0)
+
+    base = np.array([K[0, 0], K[0, 2], TRUE_DIST[0], TRUE_DIST[1]], dtype=float)
+    columns = []
+    for i in range(4):
+        step_params = base.copy()
+        step_params[i] += step
+        columns.append(((pixels(step_params) - pixels(base)) / step).ravel())
+    jac = np.column_stack(columns)
+    sv = np.linalg.svd(jac, compute_uv=False)
+    return float(sv[0] / sv[-1])
+
+
+def wide_k3_markdown(rows):
+    out = ["| lens | focal | board reach | r / f | true k3 | views used | rms reprojection |"
+           " focal error | principal point error |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        if not r["ok"]:
+            out.append("| %.2fx | %.0f px | %.0f px | %.2f | %.2f | %d | calibration failed | - | - |" % (
+                r["scale"], r["focal_px"], r["reach_px"], r["reach_over_f"], r["k3"],
+                r["views_used"]))
+            continue
+        out.append("| %.2fx | %.0f px | %.0f px | %.2f | %.2f | %d | %.3f px | %.2f px | %.2f px |" % (
+            r["scale"], r["focal_px"], r["reach_px"], r["reach_over_f"], r["k3"],
+            r["views_used"], r["rms_px"], r["focal_err_px"], r["principal_err_px"]))
     return "\n".join(out)

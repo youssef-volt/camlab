@@ -7,6 +7,18 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.005 | 8 | 0.097 px | 0.72 px | 0.45 px | 0.1221 | -0.0930 |
 | 0.020 | 8 | 0.098 px | 0.85 px | 0.51 px | 0.1203 | -0.0805 |
 
+| lens | focal | board reach | r / f | true k3 | views used | rms reprojection | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00x | 700 px | 254 px | 0.36 | 0.00 | 12 | 0.097 px | 0.23 px | 1.34 px |
+| 1.00x | 700 px | 254 px | 0.36 | 0.06 | 12 | 0.097 px | 0.34 px | 1.26 px |
+| 1.00x | 700 px | 254 px | 0.36 | 0.15 | 12 | 0.097 px | 0.17 px | 1.21 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.00 | 12 | 5.515 px | 415.93 px | 196.61 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.06 | 11 | 5.303 px | 251.01 px | 5.62 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.15 | 10 | 4.823 px | 221.01 px | 15.67 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.00 | 6 | 10.545 px | 167.95 px | 101.85 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.06 | 7 | 6.585 px | 30.65 px | 27.52 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.15 | 6 | 11.949 px | 35.73 px | 41.37 px |
+
 | tilt from straight down | views labelled | corners found | corners used | corner error |
 | --- | --- | --- | --- | --- |
 | 20 deg | 16 of 16 | 54 of 54 | 54 | 0.114 px |

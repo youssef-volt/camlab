@@ -358,6 +358,54 @@ would cost is detection margin rather than position - an edge dark enough to fal
 and this board at this exposure never gets there. That is a statement about this board, not about
 every board, and the Limits say so.
 
+## A wide lens, and what actually breaks first
+
+The Limits say the four-term model has no k3 and that a wide-angle lens is untested rather than shown
+to fit badly, because at this bench's framing the board only reaches 230 px from the centre. That is a
+statement about the *framing*, so the honest thing to do is change it: `wide_k3_sweep` brings the
+camera closer and shortens the focal length by the same factor, which leaves the board in the same
+pixels and multiplies the normalised image radius, so the `r^6` term grows by the sixth power of the
+zoom. The true camera keeps its own k1 and k2 and gains a k3 that the four-term fit cannot represent.
+
+```bash
+python3 -m camlab bench --only wide
+```
+```
+| lens | focal | board reach | r / f | true k3 | views used | rms reprojection | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00x | 700 px | 254 px | 0.36 | 0.00 | 12 | 0.097 px | 0.23 px | 1.34 px |
+| 1.00x | 700 px | 254 px | 0.36 | 0.06 | 12 | 0.097 px | 0.34 px | 1.26 px |
+| 1.00x | 700 px | 254 px | 0.36 | 0.15 | 12 | 0.097 px | 0.17 px | 1.21 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.00 | 12 | 5.515 px | 415.93 px | 196.61 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.06 | 11 | 5.303 px | 251.01 px | 5.62 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.15 | 10 | 4.823 px | 221.01 px | 15.67 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.00 | 6 | 10.545 px | 167.95 px | 101.85 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.06 | 7 | 6.585 px | 30.65 px | 27.52 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.15 | 6 | 11.949 px | 35.73 px | 41.37 px |
+```
+
+The k3 column is not the story. What the table says is that the pipeline stops working at a wide
+framing before the fifth distortion term has a chance to matter: at 0.50x with k3 = 0, where the
+four-term model is *exactly* right, the fit already reads 5.5 px of residual and a focal length 416 px
+out. So the wide-angle question cannot be answered by adding a term to the model.
+
+Three measurements say where the failure is not. The corner locator is as good wide as narrow - 0.114
+px median corner error at 0.50x against 0.110 at 1.00x - so the detector is not what breaks. Given the
+*exact* projections instead of detected ones, the calibrator recovers the true camera to 0.0000 px at
+every one of these framings, so the model and its inverse are consistent. And the answers scatter
+rather than drift: three seeds at 0.60x, all with k3 = 0, land 380, 165 and 284 px from the true focal
+length, with principal-point errors of 190, 7 and 16 px. A systematic error would repeat; this is the
+fit landing somewhere different each time.
+
+So the remaining explanation is the solver's path, not the model: at a large normalised radius the
+intrinsics, the distortion and the poses trade off against each other, and the residual landscape has
+minima far from the truth that a 0.1 px corner error is enough to find. The condition number of the
+pixel Jacobian in `(f, cx, k1, k2)` with the poses held at their true values rises only from 175 at
+1.00x to 272 at 0.60x (`framing_condition`), which is why this is stated as a path problem and not as
+an ill-posed one - the poses are part of what is trading off, and that is the next thing to fix. Until
+then the Limits entry says what is true: a wide-angle lens is untested here, and the blocker is the
+calibration's starting point at large radius rather than the number of distortion terms.
+
 ## Limits
 
 - **No real lens.** The camera is a model. There is no lens that was measured and no sensor: the
@@ -387,8 +435,14 @@ every board, and the Limits say so.
   50, while the detector still finds 49 of the 54 corners there. The stage the labelling reaches
   locates it: of the seven views lost at 50 degrees, six stop inside the growth step and one starts
   with too few detections, and the affine seed never fails.
-- **Four distortion terms, and the omission is untested where it would matter.** k1, k2, p1, p2 and
-  nothing else: no k3, no fisheye model. A thin prism can be rendered with
+- **Four distortion terms, and the wide lens fails for a reason that is not the fifth one.** k1, k2,
+  p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to one where
+  the board reaches 341 px and the `r^6` term is 500 times larger, and the finding is that the
+  calibration stops working before k3 matters: at 0.50x with the four-term model exactly right the
+  residual is already 5.5 px and the focal length 416 px out, while the corner locator is as accurate
+  as it is narrow (0.114 px against 0.110) and exact projections still calibrate exactly. The answers
+  scatter across seeds rather than drifting, so it is the solver's path at a large normalised radius -
+  the next thing to fix - and not the missing term. A thin prism can be rendered with
   (`bench.prism_sweep`, `bench --only prism`) and is priced above: it leaves the reprojection error
   flat - 0.095 px at the largest one against 0.097 without - while the principal point error grows from
   1.3 px to 27.9 px, so a decentred element is invisible to the residual and shows up only in the

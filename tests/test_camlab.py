@@ -372,6 +372,45 @@ check("and the table shows the residual growing with the readout, unlike a prism
       _rs_committed[-1]["rms_px"] > 2.0 * _rs_committed[0]["rms_px"],
       (round(_rs_committed[0]["rms_px"], 3), round(_rs_committed[-1]["rms_px"], 3)))
 
+# --- a wide lens, and what breaks first -------------------------------------------------
+_here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_readme_wide = open(os.path.join(_here, "README.md")).read()
+_wide_rows = json.load(open(os.path.join(_here, "results", "calibration.json")))["wide_k3"]
+
+for _scale in (1.0, 0.5):
+    _K = pinhole.camera_matrix(bench.TRUE_K[0, 0] * _scale, bench.TRUE_K[1, 1] * _scale,
+                               bench.TRUE_K[0, 2], bench.TRUE_K[1, 2])
+    _reach = bench.reach_px(bench.scaled_views(_scale), _K)
+    check("the %gx framing leaves the board in the frame, at %.0f px" % (_scale, _reach),
+          240.0 < _reach < 400.0, _reach)
+
+_pts = rd.board_corners(*bench.BOARD)
+_exact_ok = True
+for _scale in (1.0, 0.5):
+    _K = pinhole.camera_matrix(bench.TRUE_K[0, 0] * _scale, bench.TRUE_K[1, 1] * _scale,
+                               bench.TRUE_K[0, 2], bench.TRUE_K[1, 2])
+    _views = bench.scaled_views(_scale)
+    _pxs = [pinhole.project(_pts, _K, bench.TRUE_DIST, v["R"], v["t"])[0] for v in _views]
+    _res = cb.calibrate(_pts[:, :2], _pxs, [np.ones(len(_pts), bool) for _ in _views])
+    _exact_ok = _exact_ok and _res["rms_px"] < 1e-6 and abs(_res["K"][0, 0] - _K[0, 0]) < 1e-6
+check("exact projections calibrate at both framings, so the model and its inverse are consistent",
+      _exact_ok)
+
+check("the README quotes the wide table results/calibration.json holds",
+      bench.wide_k3_markdown(_wide_rows) in _readme_wide)
+_narrow = [r for r in _wide_rows if r["scale"] == 1.0]
+_wide = [r for r in _wide_rows if r["scale"] == 0.5 and r["k3"] == 0.0][0]
+check("the narrow rows are the bench's own accuracy and the wide row is not",
+      max(r["rms_px"] for r in _narrow) < 0.2 and _wide["rms_px"] > 1.0
+      and _wide["focal_err_px"] > 100.0, (_wide["rms_px"], _wide["focal_err_px"]))
+_flat = " ".join(_readme_wide.split())
+check("the README states the failure, not just the table",
+      "%.0f px out" % round(_wide["focal_err_px"]) in _flat and "0.114" in _flat)
+
+check("the condition number of the intrinsics barely moves with the framing",
+      bench.framing_condition(1.0) < bench.framing_condition(0.6) < 2.0 * bench.framing_condition(1.0),
+      (bench.framing_condition(1.0), bench.framing_condition(0.6)))
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
