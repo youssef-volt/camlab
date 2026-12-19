@@ -242,3 +242,45 @@ def default_views(nx=9, ny=6, square_m=0.025, n=12, seed=7):
         R, t = look_at(eye, target)
         views.append({"R": R, "t": t, "eye": eye})
     return views
+
+
+def _rotate_about(axis, angle):
+    """Rodrigues rotation matrix for a unit axis and an angle, radians."""
+    x, y, z = axis
+    c, s = math.cos(angle), math.sin(angle)
+    return np.array([
+        [c + x * x * (1 - c), x * y * (1 - c) - z * s, x * z * (1 - c) + y * s],
+        [y * x * (1 - c) + z * s, c + y * y * (1 - c), y * z * (1 - c) - x * s],
+        [z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, c + z * z * (1 - c)],
+    ])
+
+
+def render_rolling(K, dist, R, t, nx, ny, square_m, size, row_time_s=0.0, omega_rad_s=0.0,
+                   axis=(0.0, 1.0, 0.0), supersample=2, background=0.35):
+    """Render one view as a rolling shutter sees it: every row at its own instant.
+
+    A rolling-shutter sensor exposes and reads one row at a time, so row ``v`` sees the camera pose
+    at ``v * row_time_s`` rather than at the start of the frame. With the camera turning at
+    ``omega_rad_s`` about ``axis`` during the readout, each row is rendered through the pose of its
+    own instant, and the image of a static board shears.
+
+    The renderer is an inverse map, so this is a loop over rows rather than a warp: one row of rays
+    per instant, which is exact for the model and costs the same total number of rays as a
+    global-shutter frame. ``row_time_s = 0`` is the global shutter and reproduces ``render`` exactly.
+    """
+    height, width = size
+    if row_time_s <= 0.0 or omega_rad_s == 0.0:
+        return render(K, dist, R, t, nx, ny, square_m, size, supersample=supersample,
+                      background=background)
+    axis = np.asarray(axis, dtype=float)
+    axis = axis / np.linalg.norm(axis)
+    out = np.empty((height, width), dtype=float)
+    for v in range(height):
+        # the axis is in camera coordinates, so (0, 1, 0) - the camera's own down axis - is a pan,
+        # which is the motion that shears a rolling-shutter frame. The rotation is about the camera's
+        # own centre, so the translation turns with it: keeping t fixed would rotate the orientation
+        # without moving the camera, which is not a motion any mount makes.
+        Rot = _rotate_about(axis, omega_rad_s * v * row_time_s)
+        out[v] = _render_strip(K, dist, Rot @ R, Rot @ t, nx, ny, square_m, width, 1, supersample,
+                               background, v_offset=v)
+    return out

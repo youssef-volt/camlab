@@ -360,8 +360,11 @@ every board, and the Limits say so.
 
 ## Limits
 
-- **No real lens.** The camera is a model. There is no rolling shutter, no vignetting, no lens that
-  was measured, and no sensor: the renderer produces a clean image with optional Gaussian noise.
+- **No real lens.** The camera is a model. There is no lens that was measured and no sensor: the
+  renderer produces a clean image with optional Gaussian noise. Rolling shutter is now a switch rather
+  than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s pan shears
+  the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error from 0.097 to
+  0.513 px and the focal length 21.6 px out, and no correction for it is modelled. Vignetting
   Vignetting can be switched on (`add_vignetting`, `bench --only vignette`) and is priced there: the
   cosine-fourth law takes the frame corner to 57% of the centre at 30 degrees off axis and a 50% stop
   to 29%, and the corner's position moves by under a hundredth of a pixel at all three fall-offs,
@@ -400,6 +403,40 @@ every board, and the Limits say so.
   spread of 0.010 px that is two thirds of the whole four-to-eight gain. Every other table is three
   seeds per row and a median, and one board size throughout: enough to see a ridge and a trend, not
   enough to state an interval.
+
+## What a rolling shutter does to the frame
+
+The first sentence of the Limits is that there is no rolling shutter. A rolling-shutter sensor exposes
+and reads one row at a time, so row `v` sees the camera at `v * row_time`, and a camera panning during
+the readout shears the image: the shift between the bottom and the top of the frame is
+`f * omega * rows * row_time`. `render_rolling` renders exactly that - one row of rays per instant -
+and `bench --only rs` measures what it does to the calibration.
+
+<!-- rs:start -->
+| Row time | Readout | Shear, bottom minus top | Predicted | Reprojection rms | Focal error | Principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 (global) | 0.0 ms | 0.10 px | 0.00 px | 0.097 px | 0.7 px | 0.4 px |
+| 5 us | 2.4 ms | 0.56 px | 0.63 px | 0.131 px | 0.9 px | 1.1 px |
+| 15 us | 7.2 ms | 2.01 px | 1.89 px | 0.270 px | 6.4 px | 2.5 px |
+| 30 us | 14.4 ms | 4.09 px | 3.77 px | 0.513 px | 21.6 px | 1.1 px |
+<!-- rs:end -->
+
+The measured shear tracks the closed form at all three readouts, within about a tenth: 0.56 px
+against 0.63 at 2.4 ms of readout, 2.01 against 1.89 at 7.2 ms, 4.09 against 3.77 at 14.4 ms. So the
+renderer is producing the shear the arithmetic asks for, which is what makes the rest of the table
+worth reading.
+
+The rest of the table is the opposite of what the decentred element does. A thin prism leaves the
+reprojection error flat and shows up only in the intrinsics; a rolling shutter shows in both. At a
+14.4 ms readout - a 1 rad/s pan, which is a slow hand sweep - the residual goes from 0.097 px to
+0.513 px, five times the noise floor, and the focal length comes back 21.6 px out, about 3%. A
+calibration that reports a good rms on a rolling-shutter camera is not safe: the residual does move,
+and the intrinsics move with it, which means the number that looks acceptable is still a wrong
+camera.
+
+None of the tables above are affected: every one of them renders with the global shutter, and the
+renderer is exact for that model. What is untested is the correction - a per-row timestamp and a
+motion model, which is what a real calibration pipeline uses to take the shear back out.
 
 ## Reproduce it
 

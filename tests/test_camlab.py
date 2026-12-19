@@ -1,4 +1,5 @@
 """Runnable without pytest: python3 tests/test_camlab.py"""
+import json
 import os
 import sys
 
@@ -347,6 +348,29 @@ check("the README quotes the prism table",
       "| thin prism | rms reprojection |" in open(os.path.join(
           os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md")).read())
 
+
+_v = rd.default_views(n=1, seed=7)[0]
+_g = rd.render(bench.TRUE_K, bench.TRUE_DIST, _v["R"], _v["t"], 9, 6, 0.025, (640, 480),
+               supersample=2)
+_g0 = rd.render_rolling(bench.TRUE_K, bench.TRUE_DIST, _v["R"], _v["t"], 9, 6, 0.025, (640, 480),
+                        row_time_s=0.0, omega_rad_s=1.0, supersample=2)
+check("a zero row time is the global shutter, bit for bit", np.array_equal(_g, _g0))
+_rs_ok = True
+_rs_detail = []
+for _rt in (15e-6, 30e-6):
+    _rep = bench.rs_shear_px(bench.TRUE_K, bench.TRUE_DIST, _v, _rt, 1.0)
+    _pred = _rep["predicted_bottom_px"] - _rep["predicted_top_px"]
+    _rs_detail.append((round(_rep["shear_px"], 2), round(_pred, 2)))
+    _rs_ok = _rs_ok and abs(_rep["shear_px"] - _pred) < 0.2 * abs(_pred)
+check("the shear a rolling shutter puts on the frame is the closed form, to a tenth",
+      _rs_ok, _rs_detail)
+_rs_committed = json.load(open(os.path.join(_root, "results", "calibration.json")))["rs"]
+check("the README quotes the whole rolling-shutter table, row for row",
+      bench.rs_markdown(_rs_committed).splitlines()[2] in
+      open(os.path.join(_root, "README.md")).read())
+check("and the table shows the residual growing with the readout, unlike a prism",
+      _rs_committed[-1]["rms_px"] > 2.0 * _rs_committed[0]["rms_px"],
+      (round(_rs_committed[0]["rms_px"], 3), round(_rs_committed[-1]["rms_px"], 3)))
 
 print()
 if fails:

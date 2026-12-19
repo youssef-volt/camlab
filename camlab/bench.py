@@ -18,7 +18,7 @@ BOARD = (9, 6, 0.025)
 
 def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE,
             diag=False, bad_view=None, bad_jitter_px=0.0, *, include_view_indices=False,
-            lattice_diag=False):
+            lattice_diag=False, rs_row_time_s=0.0, rs_omega_rad_s=0.0):
     """Render the views and detect the corners: the input side of the pipeline.
 
     The corner error is measured against the nearest true corner rather than against the
@@ -36,7 +36,16 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
     out_px, out_mask, out_err, n_detected, view_indices, lat_info = [], [], [], [], [], []
     rng = np.random.default_rng(seed)
     for k, v in enumerate(views):
-        img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
+        if rs_row_time_s > 0.0 and rs_omega_rad_s != 0.0:
+            # a rolling shutter: every row at its own instant, the camera panning during the readout,
+            # with the direction alternating view to view the way a hand-held sweep does
+            sign = 1.0 if k % 2 == 0 else -1.0
+            img = rd.render_rolling(K, dist, v["R"], v["t"], nx, ny, square, size,
+                                    row_time_s=rs_row_time_s,
+                                    omega_rad_s=sign * rs_omega_rad_s,
+                                    supersample=supersample)
+        else:
+            img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
         if noise > 0:
             img = rd.add_noise(img, noise, seed=seed * 1000 + k)
         pts = dt.find_corners(img)
@@ -107,6 +116,91 @@ def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOAR
         "corner_median_px": float(np.median(corner_err)) if corner_err else None,
         "view_rms_px": res.get("view_rms_px"),
     }
+
+
+def rs_shear_px(K, dist, view, row_time_s, omega_rad_s, board=BOARD, size=SIZE):
+    """The shear a rolling shutter puts on one view, in pixels, against the analytic prediction.
+
+    A row at ``v`` is imaged at ``v * row_time_s`` while the camera turns at ``omega_rad_s``, so a
+    static point moves by ``f * omega * v * row_time_s`` across the image. That is the whole model.
+    The measurement is the detected corners in the rolling-shutter image against the corners the
+    global-shutter camera would put there, matched to the nearest one - the board turns in the frame,
+    so a label-matched comparison would be comparing different corners.
+    """
+    nx, ny, square = board
+    truth = rd.board_corners(nx, ny, square)
+    b = rd.render_rolling(K, dist, view["R"], view["t"], nx, ny, square, size,
+                          row_time_s=row_time_s, omega_rad_s=omega_rad_s, supersample=2)
+    pb = dt.find_corners(b)
+    if len(pb) == 0:
+        return None
+    ref, _ = pinhole.project(truth, K, dist, view["R"], view["t"])
+    d = np.linalg.norm(pb[:, None, :] - ref[None, :, :], axis=2)
+    near = d.argmin(axis=1)
+    keep = d.min(axis=1) < 12.0
+    if keep.sum() < 6:
+        return None
+    shift = pb[keep] - ref[near[keep]]
+    v = ref[near[keep], 1]
+    predicted = K[0, 0] * omega_rad_s * v * row_time_s
+    low = v > 0.6 * size[1]
+    high = v < 0.4 * size[1]
+    if not (low.any() and high.any()):
+        return None
+    return {"row_time_s": row_time_s, "omega_rad_s": omega_rad_s,
+            "shift_bottom_px": float(np.median(shift[low, 0])),
+            "shift_top_px": float(np.median(shift[high, 0])),
+            "predicted_bottom_px": float(np.median(predicted[low])),
+            "predicted_top_px": float(np.median(predicted[high])),
+            "shear_px": float(np.median(shift[low, 0]) - np.median(shift[high, 0]))}
+
+
+def rs_sweep(row_times=(0.0, 5e-6, 15e-6, 30e-6), omega_rad_s=1.0, n_views=8, noise=0.005,
+             seeds=(0, 1, 2), board=BOARD):
+    """What a rolling shutter does to the image and to the calibration that follows it."""
+    rows = []
+    view = rd.default_views(n=1, seed=7)[0]
+    for row_time in row_times:
+        shear = rs_shear_px(TRUE_K, TRUE_DIST, view, row_time, omega_rad_s, board)
+        runs = [one(noise=noise, n_views=n_views, seed=s, board=board,
+                    rs_row_time_s=row_time, rs_omega_rad_s=omega_rad_s)
+                for s in seeds]
+        runs = [r for r in runs if r.get("ok")]
+        if not runs:
+            rows.append({"row_time_s": row_time, "shear": shear, "runs": 0})
+            continue
+        rows.append({
+            "row_time_s": row_time, "readout_ms": 1000.0 * row_time * SIZE[1],
+            "shear": shear, "runs": len(runs),
+            "rms_px": float(np.median([r["rms_px"] for r in runs])),
+            "focal_err_px": float(np.median([r["focal_err_px"] for r in runs])),
+            "principal_err_px": float(np.median([r["principal_err_px"] for r in runs])),
+            "k1_err": float(np.median([abs(r["k1_err"]) for r in runs])),
+            "corner_median_px": float(np.median([r["corner_median_px"] for r in runs
+                                                 if r["corner_median_px"] is not None])),
+        })
+    return rows
+
+
+def rs_markdown(rows):
+    lines = ["| Row time | Readout | Shear, bottom minus top | Predicted | Reprojection rms |"
+             " Focal error | Principal point error |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        shear = r.get("shear") or {}
+        s = shear.get("shear_px")
+        pred = (None if shear.get("predicted_bottom_px") is None
+                or shear.get("predicted_top_px") is None
+                else shear["predicted_bottom_px"] - shear["predicted_top_px"])
+        lines.append("| %s | %s | %s | %s | %s | %s | %s |"
+                     % ("0 (global)" if r["row_time_s"] == 0 else "%.0f us" % (1e6 * r["row_time_s"]),
+                        "%.1f ms" % r["readout_ms"] if "readout_ms" in r else "-",
+                        "-" if s is None else "%.2f px" % s,
+                        "-" if pred is None else "%.2f px" % pred,
+                        "-" if "rms_px" not in r else "%.3f px" % r["rms_px"],
+                        "-" if "focal_err_px" not in r else "%.1f px" % r["focal_err_px"],
+                        "-" if "principal_err_px" not in r else "%.1f px" % r["principal_err_px"]))
+    return "\n".join(lines)
 
 
 def noise_sweep(levels=(0.0, 0.005, 0.02), n_views=8, seeds=(0, 1, 2)):

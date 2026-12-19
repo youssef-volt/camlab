@@ -334,5 +334,83 @@
    "k1": 0.13119975056660174,
    "k2": -0.12244244089965432
   }
+ ],
+ "rs": [
+  {
+   "row_time_s": 0.0,
+   "readout_ms": 0.0,
+   "shear": {
+    "row_time_s": 0.0,
+    "omega_rad_s": 1.0,
+    "shift_bottom_px": 0.04414270524915764,
+    "shift_top_px": -0.058701783568267274,
+    "predicted_bottom_px": 0.0,
+    "predicted_top_px": 0.0,
+    "shear_px": 0.10284448881742492
+   },
+   "runs": 3,
+   "rms_px": 0.09696787978549017,
+   "focal_err_px": 0.7226898377725774,
+   "principal_err_px": 0.446918926041429,
+   "k1_err": 0.0020842633311210362,
+   "corner_median_px": 0.12121972659109821
+  },
+  {
+   "row_time_s": 5e-06,
+   "readout_ms": 2.4,
+   "shear": {
+    "row_time_s": 5e-06,
+    "omega_rad_s": 1.0,
+    "shift_bottom_px": 1.064591611925664,
+    "shift_top_px": 0.5079127162056949,
+    "predicted_bottom_px": 1.1201843331343726,
+    "predicted_top_px": 0.49144481127213324,
+    "shear_px": 0.5566788957199691
+   },
+   "runs": 3,
+   "rms_px": 0.13146418612191008,
+   "focal_err_px": 0.9363355878277844,
+   "principal_err_px": 1.1038480719415629,
+   "k1_err": 0.008158421226302004,
+   "corner_median_px": 0.8075576771807539
+  },
+  {
+   "row_time_s": 1.5e-05,
+   "readout_ms": 7.2,
+   "shear": {
+    "row_time_s": 1.5e-05,
+    "omega_rad_s": 1.0,
+    "shift_bottom_px": 3.530920421337129,
+    "shift_top_px": 1.5186268097924653,
+    "predicted_bottom_px": 3.360552999403117,
+    "predicted_top_px": 1.4743344338163995,
+    "shear_px": 2.0122936115446635
+   },
+   "runs": 3,
+   "rms_px": 0.26953699995583424,
+   "focal_err_px": 6.37066644228554,
+   "principal_err_px": 2.470364394765529,
+   "k1_err": 0.012282932519541143,
+   "corner_median_px": 2.361843281131062
+  },
+  {
+   "row_time_s": 3e-05,
+   "readout_ms": 14.4,
+   "shear": {
+    "row_time_s": 3e-05,
+    "omega_rad_s": 1.0,
+    "shift_bottom_px": 6.957274429510946,
+    "shift_top_px": 2.8642738576543536,
+    "predicted_bottom_px": 6.721105998806234,
+    "predicted_top_px": 2.948668867632799,
+    "shear_px": 4.093000571856592
+   },
+   "runs": 3,
+   "rms_px": 0.5127940828774468,
+   "focal_err_px": 21.622563838070732,
+   "principal_err_px": 1.061546509208963,
+   "k1_err": 0.03652808615460856,
+   "corner_median_px": 4.744626166196552
+  }
  ]
 }
