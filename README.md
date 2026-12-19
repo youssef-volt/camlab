@@ -517,6 +517,10 @@ python3 tools/make_figures.py
 python3 tests/test_camlab.py
 ```
 
+The check that these are the numbers the current code produces: clone the repository, run the
+generator above, and require `git status` empty. Nothing here is cached, so that re-simulates
+every number rather than replaying a saved file.
+
 Sections 1a to 1c merge into `results/calibration.json`, so they can be run in any order and any
 number of times. Nothing here needs a network connection or anything outside numpy and matplotlib.
 
