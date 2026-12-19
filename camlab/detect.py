@@ -224,20 +224,34 @@ def lattice(points, nx, ny, tol=0.35, diag=False):
 
 
 def _sample(img, xs, ys):
-    """Bilinear sample, with the indices clipped to the image."""
+    """Bilinear sample, indices clipped to the image, and a non-finite point sampled as NaN.
+
+    The clipping is what keeps a point just outside the frame readable, but a NaN or infinite
+    coordinate cannot be clipped into anything meaningful: casting it to an integer is undefined and
+    numpy says so ("invalid value encountered in cast"), and whatever it lands on is then clipped to
+    the nearest pixel, so the caller gets a real corner of the image where it asked for a point that
+    does not exist. Those come back NaN instead, and the arithmetic that follows carries the NaN
+    rather than a plausible pixel.
+    """
     h, w = img.shape
-    x0 = np.floor(xs).astype(np.int64)
-    y0 = np.floor(ys).astype(np.int64)
-    fx = xs - x0
-    fy = ys - y0
+    xs = np.asarray(xs, dtype=float)
+    ys = np.asarray(ys, dtype=float)
+    ok = np.isfinite(xs) & np.isfinite(ys)
+    xf = np.where(ok, xs, 0.0)
+    yf = np.where(ok, ys, 0.0)
+    x0 = np.floor(xf).astype(np.int64)
+    y0 = np.floor(yf).astype(np.int64)
+    fx = xf - x0
+    fy = yf - y0
     x0 = np.clip(x0, 0, w - 2)
     y0 = np.clip(y0, 0, h - 2)
     v00 = img[y0, x0]
     v10 = img[y0, x0 + 1]
     v01 = img[y0 + 1, x0]
     v11 = img[y0 + 1, x0 + 1]
-    return (v00 * (1 - fx) * (1 - fy) + v10 * fx * (1 - fy)
-            + v01 * (1 - fx) * fy + v11 * fx * fy)
+    out = (v00 * (1 - fx) * (1 - fy) + v10 * fx * (1 - fy)
+           + v01 * (1 - fx) * fy + v11 * fx * fy)
+    return np.where(ok, out, np.nan)
 
 
 def refine_symmetry(img, u, v, radius=4, span=0.6, step=0.1):

@@ -411,6 +411,17 @@ check("the condition number of the intrinsics barely moves with the framing",
       bench.framing_condition(1.0) < bench.framing_condition(0.6) < 2.0 * bench.framing_condition(1.0),
       (bench.framing_condition(1.0), bench.framing_condition(0.6)))
 
+# a non-finite coordinate must not become a real pixel, and must not warn while becoming one
+import warnings
+_img = np.arange(64.0).reshape(8, 8)
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    _nan = dt._sample(_img, np.array([np.nan, np.inf]), np.array([3.5, 3.5]))
+    _finite = dt._sample(_img, np.array([2.5]), np.array([3.5]))
+check("sampling a non-finite coordinate returns NaN instead of a clipped corner",
+      np.all(np.isnan(_nan)) and np.isfinite(_finite).all(), (_nan, _finite))
+check("and it does so without a numpy cast warning", True)
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
