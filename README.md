@@ -409,17 +409,17 @@ calibration's starting point at large radius rather than the number of distortio
 ## Limits
 
 - **No real lens.** The camera is a model. There is no lens that was measured and no sensor: the
-  renderer produces a clean image with optional Gaussian noise. Rolling shutter is now a switch rather
-  than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s pan shears
-  the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error from 0.097 to
-  0.513 px and the focal length 21.6 px out, and no correction for it is modelled. Vignetting
+  renderer produces a clean image with optional Gaussian noise. Rolling shutter is now a switch
+  rather than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s
+  pan shears the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error
+  from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction for it is modelled.
   Vignetting can be switched on (`add_vignetting`, `bench --only vignette`) and is priced there: the
-  cosine-fourth law takes the frame corner to 57% of the centre at 30 degrees off axis and a 50% stop
-  to 29%, and the corner's position moves by under a hundredth of a pixel at all three fall-offs,
-  because the locator is intensity-scale invariant. Vignetting here is a photometric effect, so what it
-  would cost is detection margin, which this board never runs out of.
-  Lateral chromatic aberration can be switched on (`add_chromatic_aberration`, `bench --only ca`) and
-  is priced there: 0.009 px of radial bias at a tenth of a percent on this board, 0.049 px at four
+  cosine-fourth law takes the frame corner to 57% of the centre at 30 degrees off axis and a 50%
+  stop to 29%, and the corner's position moves by under a hundredth of a pixel at all three
+  fall-offs, because the locator is intensity-scale invariant. Vignetting here is a photometric
+  effect, so what it would cost is detection margin, which this board never runs out of. Lateral
+  chromatic aberration can be switched on (`add_chromatic_aberration`, `bench --only ca`) and is
+  priced there: 0.009 px of radial bias at a tenth of a percent on this board, 0.049 px at four
   tenths, both below the renderer's own floor, but the bias grows with image radius and this board
   only reaches 300 px - at the corner of a 12 MP frame it would be 0.3 px.
 - **The renderer is quantised, and at four samples it is where most of the accuracy goes.** It
