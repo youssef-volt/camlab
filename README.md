@@ -397,14 +397,22 @@ rather than drift: three seeds at 0.60x, all with k3 = 0, land 380, 165 and 284 
 length, with principal-point errors of 190, 7 and 16 px. A systematic error would repeat; this is the
 fit landing somewhere different each time.
 
-So the remaining explanation is the solver's path, not the model: at a large normalised radius the
-intrinsics, the distortion and the poses trade off against each other, and the residual landscape has
-minima far from the truth that a 0.1 px corner error is enough to find. The condition number of the
-pixel Jacobian in `(f, cx, k1, k2)` with the poses held at their true values rises only from 175 at
-1.00x to 272 at 0.60x (`framing_condition`), which is why this is stated as a path problem and not as
-an ill-posed one - the poses are part of what is trading off, and that is the next thing to fix. Until
-then the Limits entry says what is true: a wide-angle lens is untested here, and the blocker is the
-calibration's starting point at large radius rather than the number of distortion terms.
+So the remaining explanation is not the solver's path. It is the correspondence: at this framing the
+lattice labelling attaches detected corners to the wrong board points on some views, and the fit is
+then asked to reconcile correspondences that disagree between views. The measurement: take the same
+0.50x run and, for each view, attach every detected corner to the board corner it is actually
+nearest - nothing else changes, same corners, same noise, same solver, same model - and the focal
+length error falls from 434.7 px to 6.2 px while the rms goes from 5.515 to 3.727. Attaching them
+correctly is worth 428 of the 435 px. The corner error cannot see this, which is why it was read as
+exoneration: it measures how good a corner is, never whether it is attached to the right one. The
+labelling's own traversal shows it - view 0 of that run comes back in exactly reverse order, 47 down
+to 0 with two rows doubled, while view 8 comes back in the board's order. A rotated basis is a
+rolled camera only if every view rolls the same way; when views disagree there is no pose that fixes
+it. So the next thing to fix is the labeller: establish the correspondence from the board's own
+pattern and refuse a view that cannot be placed, rather than return an order it cannot justify.
+Until the labeller does that, the Limits entry says what is true: a wide-angle lens is untested here,
+and the blocker is the correspondence at a large normalised radius rather than the number of
+distortion terms.
 
 ## Limits
 
@@ -436,27 +444,27 @@ calibration's starting point at large radius rather than the number of distortio
   locates it: of the seven views lost at 50 degrees, six stop inside the growth step and one starts
   with too few detections, and the affine seed never fails.
 - **Four distortion terms, and the wide lens fails for a reason that is not the fifth one.** k1, k2,
-  p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to one where
-  the board reaches 341 px and the `r^6` term is 500 times larger, and the finding is that the
+  p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to one
+  where the board reaches 341 px and the `r^6` term is 500 times larger, and the finding is that the
   calibration stops working before k3 matters: at 0.50x with the four-term model exactly right the
-  residual is already 5.5 px and the focal length 416 px out, while the corner locator is as accurate
-  as it is narrow (0.114 px against 0.110) and exact projections still calibrate exactly. The answers
-  scatter across seeds rather than drifting, so it is the solver's path at a large normalised radius -
-  the next thing to fix - and not the missing term. A thin prism can be rendered with
-  (`bench.prism_sweep`, `bench --only prism`) and is priced above: it leaves the reprojection error
-  flat - 0.095 px at the largest one against 0.097 without - while the principal point error grows from
-  1.3 px to 27.9 px, so a decentred element is invisible to the residual and shows up only in the
-  intrinsics. The renderer can be given a k3 to render with
-  (`bench.k3_sweep`), and at this bench's framing it changes nothing - 0.06 moves the rms by under a
-  thousandth of a pixel - because the board only reaches 230 px from the centre where `r^6` is a
-  thousand times smaller than the k1 term. A board wide enough to reach the corners puts corners
-  outside the image and the calibration degrades for that reason instead. So a wide-angle lens is
-  untested here, not shown to fit badly: that needs a bigger sensor or a shorter lens.
-- **The bench is small, except where it is not.** The renderer's quantisation claim has twelve seeds
-  behind it and a 95% interval: 0.087 +/- 0.004 px at four samples per pixel, with a seed-to-seed
-  spread of 0.010 px that is two thirds of the whole four-to-eight gain. Every other table is three
-  seeds per row and a median, and one board size throughout: enough to see a ridge and a trend, not
-  enough to state an interval.
+  residual is already 5.5 px and the focal length 416 px out, while the corner locator is as
+  accurate as it is narrow (0.114 px against 0.110) and exact projections still calibrate exactly.
+  The answers scatter across seeds rather than drifting, so it is the labeller's correspondence at a
+  large normalised radius - the next thing to fix - and not the missing term. A thin prism can be
+  rendered with (`bench.prism_sweep`, `bench --only prism`) and is priced above: it leaves the
+  reprojection error flat - 0.095 px at the largest one against 0.097 without - while the principal
+  point error grows from 1.3 px to 27.9 px, so a decentred element is invisible to the residual and
+  shows up only in the intrinsics. The renderer can be given a k3 to render with (`bench.k3_sweep`),
+  and at this bench's framing it changes nothing - 0.06 moves the rms by under a thousandth of a
+  pixel - because the board only reaches 230 px from the centre where `r^6` is a thousand times
+  smaller than the k1 term. A board wide enough to reach the corners puts corners outside the image
+  and the calibration degrades for that reason instead. So a wide-angle lens is untested here, not
+  shown to fit badly: that needs a bigger sensor or a shorter lens. **The bench is small, except
+  where it is not.** The renderer's quantisation claim has twelve seeds behind it and a 95%
+  interval: 0.087 +/- 0.004 px at four samples per pixel, with a seed-to-seed spread of 0.010 px
+  that is two thirds of the whole four-to-eight gain. Every other table is three seeds per row and a
+  median, and one board size throughout: enough to see a ridge and a trend, not enough to state an
+  interval.
 
 ## What a rolling shutter does to the frame
 
