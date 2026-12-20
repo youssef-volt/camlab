@@ -7,6 +7,25 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.005 | 8 | 0.097 px | 0.72 px | 0.45 px | 0.1221 | -0.0930 |
 | 0.020 | 8 | 0.098 px | 0.85 px | 0.51 px | 0.1203 | -0.0805 |
 
+<!-- rs_fix:start -->
+| Row time | Readout | Reprojection rms, uncorrected | corrected | Focal error, uncorrected | corrected |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 (global) | 0.0 ms | 0.101 px | 0.101 px | 0.9 px | 0.9 px |
+| 5 us | 2.4 ms | 0.133 px | 0.099 px | 2.3 px | 1.3 px |
+| 15 us | 7.2 ms | 0.271 px | 0.101 px | 7.5 px | 0.3 px |
+| 30 us | 14.4 ms | 0.518 px | 0.102 px | 26.4 px | 1.2 px |
+<!-- rs_fix:end -->
+
+<!-- rs_motion:start -->
+| Motion assumed | Reprojection rms | Focal error |
+| ---: | ---: | ---: |
+| 0.8x the true rate | 0.158 px | 1.9 px |
+| 0.9x the true rate | 0.124 px | 1.6 px |
+| 1.0x the true rate | 0.102 px | 1.2 px |
+| 1.1x the true rate | 0.101 px | 0.9 px |
+| 1.2x the true rate | 0.123 px | 1.6 px |
+<!-- rs_motion:end -->
+
 | lens | focal | board reach | r / f | true k3 | views used | rms reprojection | focal error | principal point error |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1.00x | 700 px | 254 px | 0.36 | 0.00 | 12 | 0.097 px | 0.23 px | 1.34 px |
