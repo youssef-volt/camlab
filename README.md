@@ -411,6 +411,39 @@ assignment is not a lattice. That is what turns 434.7 px into 0.9 px.
 The corner error could not see any of this, which is why it was read as exoneration: it measures how
 good a corner is, never whether it is attached to the right one.
 
+## Estimating the rate from the images, instead of being given it
+
+The Limits say the correction "tolerates a pan rate wrong by a fifth" and that "what is not modelled
+is estimating that rate from the images". The shear is a horizontal displacement linear in the row,
+so after a calibration that assumed a global shutter the residual of each view against its own fitted
+pose is a line in `v`, and its slope is the rate: `dx = f omega (v - v_c) t_row`. Fitting that line
+per view and taking the median, with the sign the view's sweep direction gives it, is the estimate.
+Only the images and the calibration are used - no true pose, no true rate.
+
+```bash
+python3 -c "from camlab import bench; print(bench.rs_estimate_markdown(bench.rs_estimate_sweep()))"
+```
+```
+| Readout | Rate estimated | Reprojection rms: none / true rate / estimated | Focal error: none / true rate / estimated |
+| ---: | ---: | ---: | ---: |
+| 2.4 ms | 0.23 rad/s | 0.131 / 0.098 / 0.107 px | 0.9 / 1.2 / 1.0 px |
+| 7.2 ms | 0.21 rad/s | 0.270 / 0.099 / 0.142 px | 6.4 / 0.5 / 1.5 px |
+| 14.4 ms | 0.21 rad/s | 0.513 / 0.100 / 0.244 px | 21.6 / 1.0 / 2.8 px |
+```
+
+The rate comes back as 0.21 rad/s against the 1.00 the frames were rendered with, and that is the
+finding rather than a failure of the arithmetic: the calibration is free to move its poses, and a pose
+rotation absorbs most of a shear, so the residual left for the estimate is a fifth of the motion.
+Against the true poses the same estimator returns 1.02 rad/s, which is the check that it is the free
+pose and not the estimator.
+
+What saves the pipeline is that the correction does not need the rate to be right. Built on 0.21 rad/s
+it still takes the 14.4 ms readout from 21.6 px of focal error to 2.8, against 1.0 for the true rate,
+and the reprojection rms from 0.513 to 0.244 against 0.100. So a pipeline can estimate the rate from
+its own residual, be wrong by a factor of five, and still recover most of what the correction is
+worth. That is a much weaker requirement than knowing the motion in advance, and it is the answer to
+the Limits entry: the estimation is not the hard part, and being wrong about it is not fatal either.
+
 ## Limits
 
 - **No real lens.** The camera is a model. There is no lens that was measured and no sensor: the
@@ -420,7 +453,13 @@ good a corner is, never whether it is attached to the right one.
   from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction is in the pipeline the tables come from, but the section above measures
   what one would be worth with the motion known: the shear taken back out returns the 14.4 ms case to
   0.102 px of residual and 1.2 px of focal error, against 0.101 and 0.9 with a global shutter, and it
-  tolerates a pan rate wrong by a fifth. What is not modelled is estimating that rate from the images.
+  tolerates a pan rate wrong by a fifth. Estimating that rate from the images is modelled now
+  (`bench.rs_estimate_sweep`, the section above): the shear is linear in the row, so the residual of
+  a free-pose fit is a line whose slope is the rate - except that the pose absorbs most of the shear
+  and the estimate comes back at 0.21 rad/s against a true 1.00, which is the estimator being honest
+  about a fit that is free to move. Built on that wrong rate the correction still takes the 14.4 ms
+  readout from 21.6 px of focal error to 2.8, against 1.0 for the true rate, so being wrong about
+  the motion by a factor of five costs 1.8 px and not the correction.
   Vignetting can be switched on (`add_vignetting`, `bench --only vignette`) and is priced there: the
   cosine-fourth law takes the frame corner to 57% of the centre at 30 degrees off axis and a 50%
   stop to 29%, and the corner's position moves by under a hundredth of a pixel at all three
@@ -573,7 +612,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  80 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  84 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

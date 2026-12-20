@@ -464,3 +464,33 @@ check("the README quotes both correction tables",
       _text.count("| 30 us | 14.4 ms | 0.518 px | 0.102 px | 26.4 px | 1.2 px |") == 1
       and "| 0.8x the true rate | 0.158 px | 1.9 px |" in _text)
 
+# the rate estimated from the images, instead of handed to the correction
+_row_time = 30e-6
+_views = rd.default_views(n=8, seed=7)
+_pxs, _masks, _, _vidx = bench.observe(bench.TRUE_K, bench.TRUE_DIST, _views, noise=0.005, seed=0,
+                                       board=bench.BOARD, include_view_indices=True,
+                                       rs_row_time_s=_row_time, rs_omega_rad_s=1.0)
+_board_xy = rd.board_corners(bench.BOARD[0], bench.BOARD[1], bench.BOARD[2])[:, :2]
+_vc = bench.SIZE[1] / 2.0
+_slopes = []
+for _k, _px, _m, _v in zip(_vidx, _pxs, _masks, _views):
+    _pred, _ = pinhole.project(np.column_stack([_board_xy, np.zeros(len(_board_xy))]),
+                               bench.TRUE_K, bench.TRUE_DIST, _v["R"], _v["t"])
+    _m = np.asarray(_m, dtype=bool)
+    _dx = np.asarray(_px, float)[_m, 0] - _pred[_m, 0]
+    _vv = np.asarray(_px, float)[_m, 1]
+    _slopes.append((1.0 if _k % 2 == 0 else -1.0) * np.polyfit(_vv - _vc, _dx, 1)[0])
+_f = 0.5 * (bench.TRUE_K[0, 0] + bench.TRUE_K[1, 1])
+_omega_oracle = float(np.median(_slopes)) / (_f * _row_time)
+check("the rate estimator returns 1 rad/s when the residual is taken against the true poses",
+      abs(_omega_oracle - 1.0) < 0.1, _omega_oracle)
+
+_est = bench.rs_estimate_sweep(row_times=(30e-6,), seeds=(0,))[0]
+check("a free-pose fit absorbs most of the shear, so the estimate is far below the truth",
+      _est["omega_estimated"] < 0.5 * _est["omega_true"], _est)
+check("and the correction built on it still takes most of the focal error out",
+      _est["focal_estimated"] < 0.25 * _est["focal_raw"]
+      and _est["focal_true_rate"] <= _est["focal_estimated"], _est)
+check("the README quotes the estimated-rate table",
+      all(line in _text for line in
+          bench.rs_estimate_markdown(bench.rs_estimate_sweep()).splitlines() if line.startswith("|")))
