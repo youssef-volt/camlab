@@ -627,7 +627,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  87 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  85 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```
