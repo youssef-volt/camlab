@@ -513,7 +513,9 @@ the Limits entry: the estimation is not the hard part, and being wrong about it 
   something this bench has, and the section above shrinks the board to get as far as it can: at
   r/f = 0.89, with seven of eight views placed, a true k3 of 0.15 costs 0.009 px of residual against
   0.002 at the old framing. So the term does grow with the radius, and even there it is below the
-  pipeline's own corner floor. A real wide-angle lens, at r/f of 1.5 and beyond, is still untested.
+  pipeline's own corner floor. A real wide-angle lens, at r/f of 1.5 and beyond, is still untested, and the section above now says
+  why it stays that way: at 0.25x the frame reaches r/f 1.32 but only 0-1 of six views can be placed,
+  so the limit is the board and the placement stage rather than the four-term model.
 
 ## The wide framing, with a board small enough to fit in it
 
@@ -539,6 +541,22 @@ the fit moving, not degrading, and it is inside the 2 px this pipeline's own cor
 the honest answer to the Limits' open question is narrower than "untested": where a real wide-angle
 lens lives, at r/f of 1.5 and beyond, this board cannot go, and the little that can be reached shows
 the term is still below the noise. The four-term model is not what limits this bench; the board is.
+
+### Pushing it further, and where it stops
+
+The same sweep run wider - 0.25x, with a four-by-three board and then a three-by-two, six views -
+puts the frame corners at r/f = 1.32, past the 0.89 the five-by-four board reaches, and the
+calibration does not follow: one view of six is placed with the four-by-three board and none with the
+three-by-two, so there is nothing to fit and both k3 values come back empty for the same reason. The
+fifth distortion term is not what fails. What fails is the placement stage that has to put the board's
+corners in correspondence before a calibration exists, and a smaller board at a wider framing is a
+smaller image of the board: its corners sit further out in normalised radius and there are fewer of
+them to grow a lattice from.
+
+So the Limits' open question is closed in the direction it can be closed. r/f 1.5 is not reachable
+here, and not because the four-term model runs out: the board that would reach it cannot be placed in
+the frame that makes it wide. Closing it needs a lens whose field holds a board big enough to place,
+which is a renderer this bench does not have.
 
 ## What a rolling shutter does to the frame
 
@@ -655,7 +673,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  92 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  95 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

@@ -538,3 +538,13 @@ for _r in bench.tilt_sweep(tilts_deg=(20, 50)):
 check("the README quotes the estimated-rate table",
       all(line in _text for line in
           bench.rs_estimate_markdown(bench.rs_estimate_sweep()).splitlines() if line.startswith("|")))
+
+# --- where the wide framing stops: the placement stage, not the distortion model
+_wf = bench.wide_small_board_sweep(scales=(0.25,), boards=((4, 3, 0.025),), k3s=(0.0,), n_views=6)
+check("0.25x pushes the frame corners to r/f 1.32, past the 0.89 the five-by-four board reaches",
+      abs(_wf[0]["reach_over_f"] - 1.32) < 0.02, _wf[0]["reach_over_f"])
+check("and the calibration does not follow: at most one view of six is placed",
+      _wf[0]["views_used"] <= 2, _wf[0]["views_used"])
+check("so there is nothing to fit, which is a placement failure and not a model one",
+      not _wf[0]["ok"] and _wf[0]["rms_px"] is None, _wf[0])
+
