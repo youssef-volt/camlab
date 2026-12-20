@@ -548,6 +548,8 @@ def to_markdown(rep):
                             r["growth_short"], r["too_few_detections"], r["no_affine_seed"],
                             r["assign_rejected"]))
         lines.append("")
+    if rep.get("wide_small_board"):
+        lines += [wide_small_board_markdown(rep["wide_small_board"]), ""]
     if rep.get("k3"):
         lines += [k3_markdown(rep["k3"]), ""]
     if rep.get("render_seeds"):
@@ -972,6 +974,52 @@ def wide_k3_sweep(scales=WIDE_SCALES, k3s=WIDE_K3S, n_views=12, seed=0, noise=0.
                          "corner_median_px": rep.get("corner_median_px"),
                          "views_used": rep.get("views_used")})
     return rows
+
+
+#: boards small enough to sit inside a wide framing: corners, squares, square size
+WIDE_SMALL_BOARDS = ((5, 4, 0.025), (7, 5, 0.025))
+
+
+def wide_small_board_sweep(scales=(0.5, 0.35), boards=((5, 4, 0.025),),
+                           k3s=(0.0, 0.15), n_views=8, seed=0, noise=0.005):
+    """The wide framing the Limits said was untested, with a board that fits inside it.
+
+    At 0.35x the nine-by-six board runs off the frame and only one or two of the twelve views can be
+    placed, which is why the repository said a wide-angle lens was untested rather than shown to fit
+    badly. The board is the thing that does not fit, so this shrinks the board instead of the framing:
+    a five-by-four board at 0.35x reaches further in normalised radius than the nine-by-six does at
+    0.50x, and the k3 term is asked the question it was never asked here.
+    """
+    rows = []
+    for scale in scales:
+        K = pinhole.camera_matrix(TRUE_K[0, 0] * scale, TRUE_K[1, 1] * scale,
+                                  TRUE_K[0, 2], TRUE_K[1, 2])
+        views = scaled_views(scale, n=n_views, seed=seed + 7)
+        for board in boards:
+            reach = reach_px(views, K, board=board)
+            for k3 in k3s:
+                rep = one(noise=noise, n_views=n_views, K=K, views=views, seed=seed,
+                          board=board, dist=tuple(TRUE_DIST) + (k3,))
+                rows.append({"scale": scale, "board": tuple(board), "focal_px": float(K[0, 0]),
+                             "reach_px": reach, "reach_over_f": reach / float(K[0, 0]),
+                             "k3": k3, "ok": rep.get("ok", False), "rms_px": rep.get("rms_px"),
+                             "focal_err_px": rep.get("focal_err_px"),
+                             "principal_err_px": rep.get("principal_err_px"),
+                             "views_used": rep.get("views_used")})
+    return rows
+
+
+def wide_small_board_markdown(rows) -> str:
+    lines = ["| framing | board | r/f | true k3 | views used | rms | focal error | principal point error |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.2fx | %dx%d | %.2f | %.2f | %s | %s | %s | %s |" % (
+            r["scale"], r["board"][0], r["board"][1], r["reach_over_f"], r["k3"],
+            r["views_used"],
+            "n/a" if r["rms_px"] is None else "%.3f px" % r["rms_px"],
+            "n/a" if r["focal_err_px"] is None else "%.1f px" % r["focal_err_px"],
+            "n/a" if r["principal_err_px"] is None else "%.1f px" % r["principal_err_px"]))
+    return "\n".join(lines)
 
 
 def framing_condition(scale, n_views=12, seed=7, board=BOARD, step=1e-6):

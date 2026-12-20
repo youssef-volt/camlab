@@ -510,7 +510,35 @@ the Limits entry: the estimation is not the hard part, and being wrong about it 
   reprojection error flat - 0.095 px at the largest one against 0.097 without - while the principal
   point error grows from 1.3 px to 27.9 px, so a decentred element is invisible to the residual and
   shows up only in the intrinsics. A board that reaches the corners of a 12 MP sensor is still not
-  something this bench has, so a real wide-angle lens is untested here rather than shown to fit badly.
+  something this bench has, and the section above shrinks the board to get as far as it can: at
+  r/f = 0.89, with seven of eight views placed, a true k3 of 0.15 costs 0.009 px of residual against
+  0.002 at the old framing. So the term does grow with the radius, and even there it is below the
+  pipeline's own corner floor. A real wide-angle lens, at r/f of 1.5 and beyond, is still untested.
+
+## The wide framing, with a board small enough to fit in it
+
+The Limits say a wide-angle lens is untested here rather than shown to fit badly, because at 0.35x the
+nine-by-six board runs off the frame and only one or two of twelve views can be placed. The board is
+the thing that does not fit, so this shrinks the board rather than the framing: a five-by-four board at
+0.35x reaches r/f = 0.89 with seven of eight views placed, against 0.57 at 0.50x, and asks the k3
+question where it was never asked.
+
+<!-- wide_small:start -->
+| framing | board | r/f | true k3 | views used | rms | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.50x | 5x4 | 0.57 | 0.00 | 8 | 0.088 px | 1.0 px | 1.2 px |
+| 0.50x | 5x4 | 0.57 | 0.15 | 8 | 0.087 px | 1.1 px | 1.4 px |
+| 0.35x | 5x4 | 0.89 | 0.00 | 7 | 0.079 px | 1.5 px | 0.3 px |
+| 0.35x | 5x4 | 0.89 | 0.15 | 7 | 0.088 px | 0.6 px | 0.3 px |
+<!-- wide_small:end -->
+
+The residual moves 0.002 px at the old framing and 0.009 px here, so the k3 term does grow with the
+radius - and at r/f = 0.89, further out than any board this bench can place, a true k3 of 0.15 still
+costs less than a hundredth of a pixel. The focal error is not a signal either: 1.5 px to 0.6 px is
+the fit moving, not degrading, and it is inside the 2 px this pipeline's own corner floor implies. So
+the honest answer to the Limits' open question is narrower than "untested": where a real wide-angle
+lens lives, at r/f of 1.5 and beyond, this board cannot go, and the little that can be reached shows
+the term is still below the noise. The four-term model is not what limits this bench; the board is.
 
 ## What a rolling shutter does to the frame
 
@@ -627,7 +655,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  88 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  92 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

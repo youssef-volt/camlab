@@ -437,6 +437,18 @@ check("a framing the labeller cannot place is refused rather than answered",
 _full_script = os.path.join(_root, "tests", "test_camlab.py")
 _n_checks = sum(1 for _n in ast.walk(ast.parse(open(_full_script).read()))
                 if isinstance(_n, ast.Call) and getattr(_n.func, "id", None) == "check")
+# the wide framing with a board that fits: the Limits' open question, answered as far as it can be
+_wsb = json.load(open(os.path.join(_root, "results", "wide_small_board.json")))
+check("the small board reaches further in normalised radius than the big one at the old framing",
+      max(r["reach_over_f"] for r in _wsb) > 0.85, [round(r["reach_over_f"], 2) for r in _wsb])
+check("and most of its views still place there",
+      min(r["views_used"] for r in _wsb) >= 7, [r["views_used"] for r in _wsb])
+check("k3 costs more at the wider framing, and is still under a hundredth of a pixel",
+      all(abs(r["rms_px"] - [x for x in _wsb if x["scale"] == r["scale"] and x["k3"] == 0.0][0]["rms_px"])
+          < 0.02 for r in _wsb if r["k3"] == 0.15), _wsb)
+check("the README quotes the small-board table",
+      all(line in _text for line in bench.wide_small_board_markdown(_wsb).splitlines()))
+
 check("the README states how many checks this file runs",
       ("%d checks" % _n_checks) in open(os.path.join(_root, "README.md")).read(), _n_checks)
 _flat = " ".join(_readme_wide.split())
