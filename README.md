@@ -38,7 +38,7 @@ median of the three, 8 views unless the row says otherwise.
 </p>
 
 Two things worth reading off that. The intrinsics barely move with noise: the focal length is within
-0.66 px with a clean image and 0.85 px at 0.02 grey levels of read noise, which is a noisy sensor for
+0.70 px with a clean image and 0.85 px at 0.02 grey levels of read noise, which is a noisy sensor for
 an 8-bit image. And the principal point is not simply better with more views: four views give 2.18 px,
 eight give 0.45 px, twelve give 1.03 px, because the views are drawn from the same ring and the extra
 ones do not add new directions. More views of the same place is not more information.
@@ -627,7 +627,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  85 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  87 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

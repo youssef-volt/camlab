@@ -153,6 +153,18 @@ check("the README quotes the render sweep it measured",
 # the tilt sweep: the README table is the committed file, and the claim it makes is the one measured
 _tilt = _rep.get("tilt") or []
 check("the committed tilt sweep has six tilts", len(_tilt) == 6, len(_tilt))
+# the clean-image row is quoted in the prose as "within 0.70 px", and the k3 table further down had no
+# section in the committed report at all until 20 December, so nothing could compare it to anything.
+# Both are held to the report now, and the report to the code, which is where the 0.66 that the prose
+# carried until today came from: the row had not been regenerated since the assignment changed.
+_noise0 = (_rep.get("noise") or [{}])[0]
+check("the prose's clean-image focal error is the committed row",
+      "0.70 px with a clean image" in _text
+      and abs(_noise0.get("focal_err_px", 0.0) - 0.697) < 0.01, _noise0.get("focal_err_px"))
+_k3_committed = _rep.get("k3") or []
+check("the committed report carries the k3 section the README quotes",
+      len(_k3_committed) == 4 and bench.k3_markdown(_k3_committed) in _text, len(_k3_committed))
+
 check("the README tilt table matches the committed sweep",
       all(("| %d deg | %d of %d | %.0f of %d | %.0f | %.3f px |"
            % (r["tilt_deg"], r["views_labelled"], r["views"], r["corners_detected_median"],

@@ -3,7 +3,7 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 
 | read noise (rms) | views | rms reprojection | focal error | principal point error | k1 | k2 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.000 | 8 | 0.096 px | 0.66 px | 0.59 px | 0.1234 | -0.1045 |
+| 0.000 | 8 | 0.095 px | 0.70 px | 0.44 px | 0.1227 | -0.1006 |
 | 0.005 | 8 | 0.097 px | 0.72 px | 0.45 px | 0.1221 | -0.0930 |
 | 0.020 | 8 | 0.098 px | 0.85 px | 0.51 px | 0.1203 | -0.0805 |
 
@@ -41,17 +41,24 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | tilt from straight down | views labelled | corners found | corners used | corner error |
 | --- | --- | --- | --- | --- |
 | 20 deg | 16 of 16 | 54 of 54 | 54 | 0.114 px |
-| 30 deg | 16 of 16 | 54 of 54 | 54 | 0.095 px |
-| 35 deg | 16 of 16 | 53 of 54 | 50 | 0.104 px |
-| 40 deg | 15 of 16 | 52 of 54 | 48 | 0.094 px |
-| 45 deg | 16 of 16 | 50 of 54 | 48 | 0.106 px |
-| 50 deg | 9 of 16 | 49 of 54 | 48 | 0.127 px |
+| 30 deg | 14 of 16 | 54 of 54 | 54 | 0.086 px |
+| 35 deg | 11 of 16 | 53 of 54 | 52 | 0.104 px |
+| 40 deg | 5 of 16 | 52 of 54 | 53 | 0.106 px |
+| 45 deg | 7 of 16 | 50 of 54 | 48 | 0.089 px |
+| 50 deg | 4 of 16 | 49 of 54 | 50 | 0.133 px |
 
-| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed |
-| --- | --- | --- | --- | --- | --- | --- |
-| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 |
-| 45 deg | 16 | 16 | 6 | 0 | 0 | 0 |
-| 50 deg | 16 | 9 | 5 | 6 | 1 | 0 |
+| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment refused |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 | 0 |
+| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 9 |
+| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 5 |
+
+| true k3 | views used | rms reprojection | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.000 | 12 | 0.097 px | 0.23 px | 1.34 px |
+| 0.010 | 12 | 0.097 px | 0.20 px | 1.33 px |
+| 0.030 | 12 | 0.097 px | 0.29 px | 1.39 px |
+| 0.060 | 12 | 0.097 px | 0.34 px | 1.26 px |
 
 | lateral CA | radial bias | corner error | corners found |
 | ---: | ---: | ---: | ---: |
@@ -66,4 +73,3 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |
 | 8 | 0.72 px | 0.45 px | 0.0021 | 0.0530 |
 | 12 | 0.74 px | 1.03 px | 0.0048 | 0.0309 |
-
