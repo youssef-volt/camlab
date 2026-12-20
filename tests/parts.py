@@ -96,7 +96,10 @@ def run(part):
     out = proc.stdout.strip().splitlines()
     oks = sum(1 for line in out if line.startswith("ok"))
     fails = [line for line in out if line.startswith("FAIL")]
-    print("part %d: %d checks, %d failures, %.1fs" % (part, oks, len(fails), time.time() - t0))
+    crashed = proc.returncode != 0 and not fails
+    print("part %d: %d checks, %d failures%s, %.1fs" % (
+        part, oks, len(fails), ", CRASHED before it finished" if crashed else "",
+        time.time() - t0))
     for line in fails:
         print("   ", line)
     if proc.returncode != 0:
@@ -108,7 +111,7 @@ def main(argv):
     wanted = None
     if "--part" in argv:
         wanted = int(argv[argv.index("--part") + 1])
-    total = ok_total = fail_total = unverified = 0
+    total = ok_total = fail_total = unverified = crashed_total = 0
     bad = False
     for part in range(1, len(PARTS) + 1):
         if wanted is not None and part != wanted:
@@ -118,10 +121,11 @@ def main(argv):
         ok_total += oks
         fail_total += max(nfails, 0)
         unverified += 1 if nfails < 0 else 0
+        crashed_total += 1 if (not good and nfails == 0) else 0
         bad = bad or not good
     print()
-    print("%d part(s), %d checks passed, %d failures, %d unverified"
-          % (total, ok_total, fail_total, unverified))
+    print("%d part(s), %d checks passed, %d failures, %d unverified, %d crashed"
+          % (total, ok_total, fail_total, unverified, crashed_total))
     return 1 if bad else 0
 
 

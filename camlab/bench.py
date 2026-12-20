@@ -209,6 +209,114 @@ def rs_markdown(rows):
     return "\n".join(lines)
 
 
+def _correct_rolling(pxs, view_indices, K, omega_rad_s, row_time_s, size=SIZE):
+    """Take the rolling shutter back out of the detections, with the motion known.
+
+    A row exposed at ``v * row_time`` sees the camera rotated by ``omega * v * row_time`` about its
+    own down axis, so a corner at row ``v`` is displaced horizontally by ``f * omega * (v - v_c) *
+    row_time`` against the frame's middle row, with the sign alternating view to view because the
+    sweep does. Undoing it is one shear per view. The sign and the direction were measured, not
+    assumed: with the wrong one the residual doubles instead of falling.
+    """
+    vc = size[1] / 2.0
+    out = []
+    for k, px in zip(view_indices, pxs):
+        p = np.array(px, dtype=float).copy()
+        sign = 1.0 if k % 2 == 0 else -1.0
+        p[:, 0] = p[:, 0] - sign * K[0, 0] * omega_rad_s * (p[:, 1] - vc) * row_time_s
+        out.append(p)
+    return out
+
+
+def rs_corrected_sweep(row_times=(0.0, 5e-6, 15e-6, 30e-6), omega_rad_s=1.0, n_views=8,
+                       noise=0.005, seeds=(0, 1, 2), board=BOARD):
+    """What the correction is worth: the same runs, with the shear taken back out.
+
+    The Limits say the correction is untested - a per-row timestamp and a motion model, which is what
+    a real pipeline uses. This is that correction with the motion handed to it exactly, so it prices
+    the model and not the estimation: what is left over is the part a real system would have to
+    estimate.
+    """
+    rows = []
+    for row_time in row_times:
+        raw, corr = [], []
+        for seed in seeds:
+            views = rd.default_views(n=n_views, seed=seed + 7)
+            pxs, masks, _, vidx = observe(TRUE_K, TRUE_DIST, views, noise=noise, seed=seed,
+                                          board=board, include_view_indices=True,
+                                          rs_row_time_s=row_time, rs_omega_rad_s=omega_rad_s)
+            if len(pxs) < 4:
+                continue
+            board_xy = rd.board_corners(board[0], board[1], board[2])[:, :2]
+            a = cb.calibrate(board_xy, pxs, masks)
+            b = cb.calibrate(board_xy, _correct_rolling(pxs, vidx, TRUE_K, omega_rad_s, row_time),
+                             masks)
+            raw.append(a)
+            corr.append(b)
+        if not raw:
+            rows.append({"row_time_s": row_time, "runs": 0})
+            continue
+        rows.append({
+            "row_time_s": row_time, "readout_ms": 1000.0 * row_time * SIZE[1], "runs": len(raw),
+            "rms_raw": float(np.median([r["rms_px"] for r in raw])),
+            "rms_corrected": float(np.median([r["rms_px"] for r in corr])),
+            "focal_raw": float(np.median([0.5 * (abs(r["K"][0, 0] - TRUE_K[0, 0])
+                                                + abs(r["K"][1, 1] - TRUE_K[1, 1])) for r in raw])),
+            "focal_corrected": float(np.median([0.5 * (abs(r["K"][0, 0] - TRUE_K[0, 0])
+                                                      + abs(r["K"][1, 1] - TRUE_K[1, 1]))
+                                               for r in corr])),
+        })
+    return rows
+
+
+def rs_corrected_markdown(rows):
+    lines = ["| Row time | Readout | Reprojection rms, uncorrected | corrected | Focal error,"
+             " uncorrected | corrected |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        if not r.get("runs"):
+            continue
+        label = "0 (global)" if r["row_time_s"] == 0 else "%.0f us" % (1e6 * r["row_time_s"])
+        lines.append("| %s | %.1f ms | %.3f px | %.3f px | %.1f px | %.1f px |" % (
+            label, r["readout_ms"], r["rms_raw"], r["rms_corrected"],
+            r["focal_raw"], r["focal_corrected"]))
+    return "\n".join(lines)
+
+
+def rs_motion_error(row_time_s=30e-6, omega_rad_s=1.0, factors=(0.8, 0.9, 1.0, 1.1, 1.2),
+                    n_views=8, noise=0.005, seeds=(0, 1, 2), board=BOARD):
+    """The correction with the wrong motion: what a 10% error in the pan rate costs."""
+    rows = []
+    for f in factors:
+        rms, focal = [], []
+        for seed in seeds:
+            views = rd.default_views(n=n_views, seed=seed + 7)
+            pxs, masks, _, vidx = observe(TRUE_K, TRUE_DIST, views, noise=noise, seed=seed,
+                                          board=board, include_view_indices=True,
+                                          rs_row_time_s=row_time_s, rs_omega_rad_s=omega_rad_s)
+            if len(pxs) < 4:
+                continue
+            board_xy = rd.board_corners(board[0], board[1], board[2])[:, :2]
+            res = cb.calibrate(board_xy, _correct_rolling(pxs, vidx, TRUE_K, f * omega_rad_s,
+                                                          row_time_s), masks)
+            rms.append(res["rms_px"])
+            focal.append(0.5 * (abs(res["K"][0, 0] - TRUE_K[0, 0])
+                                + abs(res["K"][1, 1] - TRUE_K[1, 1])))
+        if not rms:
+            continue
+        rows.append({"factor": f, "rms_px": float(np.median(rms)),
+                     "focal_err_px": float(np.median(focal))})
+    return rows
+
+
+def rs_motion_error_markdown(rows):
+    lines = ["| Motion assumed | Reprojection rms | Focal error |", "| ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.1fx the true rate | %.3f px | %.1f px |" % (
+            r["factor"], r["rms_px"], r["focal_err_px"]))
+    return "\n".join(lines)
+
+
 def noise_sweep(levels=(0.0, 0.005, 0.02), n_views=8, seeds=(0, 1, 2)):
     """Error in the intrinsics and the distortion against the read noise."""
     rows = []
@@ -280,6 +388,12 @@ def to_markdown(rep):
                          % (r["noise"], rep.get("noise_views", 12), r["rms_px"], r["focal_err_px"],
                             r["principal_err_px"], r["k1"], r["k2"]))
         lines.append("")
+    if rep.get("rs_fix"):
+        lines += ["<!-- rs_fix:start -->", rs_corrected_markdown(rep["rs_fix"]),
+                  "<!-- rs_fix:end -->", ""]
+    if rep.get("rs_motion"):
+        lines += ["<!-- rs_motion:start -->", rs_motion_error_markdown(rep["rs_motion"]),
+                  "<!-- rs_motion:end -->", ""]
     if rep.get("wide_k3"):
         lines += [wide_k3_markdown(rep["wide_k3"]), ""]
     if rep.get("tilt"):

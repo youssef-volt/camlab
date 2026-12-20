@@ -417,7 +417,10 @@ good a corner is, never whether it is attached to the right one.
   renderer produces a clean image with optional Gaussian noise. Rolling shutter is now a switch
   rather than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s
   pan shears the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error
-  from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction for it is modelled.
+  from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction is in the pipeline the tables come from, but the section above measures
+  what one would be worth with the motion known: the shear taken back out returns the 14.4 ms case to
+  0.102 px of residual and 1.2 px of focal error, against 0.101 and 0.9 with a global shutter, and it
+  tolerates a pan rate wrong by a fifth. What is not modelled is estimating that rate from the images.
   Vignetting can be switched on (`add_vignetting`, `bench --only vignette`) and is priced there: the
   cosine-fourth law takes the frame corner to 57% of the centre at 30 degrees off axis and a 50%
   stop to 29%, and the corner's position moves by under a hundredth of a pixel at all three
@@ -486,8 +489,48 @@ and the intrinsics move with it, which means the number that looks acceptable is
 camera.
 
 None of the tables above are affected: every one of them renders with the global shutter, and the
-renderer is exact for that model. What is untested is the correction - a per-row timestamp and a
-motion model, which is what a real calibration pipeline uses to take the shear back out.
+renderer is exact for that model. What the section above could not say is what the correction is
+worth - a per-row timestamp and a motion model, which is what a real pipeline uses to take the shear
+back out. `_correct_rolling` is that correction, applied to the detections before the fit: a row
+exposed at `v * row_time` sees the camera turned by `omega * v * row_time`, so the shear is
+`f * omega * (v - v_c) * row_time` against the frame's middle row and undoing it is one shear per
+view, with the direction alternating because the sweep does.
+
+<!-- rs_fix:start -->
+| Row time | Readout | Reprojection rms, uncorrected | corrected | Focal error, uncorrected | corrected |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 (global) | 0.0 ms | 0.101 px | 0.101 px | 0.9 px | 0.9 px |
+| 5 us | 2.4 ms | 0.133 px | 0.099 px | 2.3 px | 1.3 px |
+| 15 us | 7.2 ms | 0.271 px | 0.101 px | 7.5 px | 0.3 px |
+| 30 us | 14.4 ms | 0.518 px | 0.102 px | 26.4 px | 1.2 px |
+<!-- rs_fix:end -->
+
+It takes the whole error back. At a 14.4 ms readout the residual falls from 0.518 px to 0.102 px,
+against 0.101 px with a global shutter, and the focal length from 26.4 px out to 1.2, against 0.9. The
+correction is not partial and it is not a fit: it is the model the renderer was built from, inverted,
+which is why it lands on the global-shutter number rather than merely near it. The sign and direction
+were measured rather than assumed - with the wrong one the residual doubles to 0.94 px and the focal
+error goes to 94 px.
+
+The motion is handed to the correction exactly, so what is left is what a real system would have to
+estimate. That is worth pricing too, since the pan rate is the one number a pipeline would get wrong:
+
+<!-- rs_motion:start -->
+| Motion assumed | Reprojection rms | Focal error |
+| ---: | ---: | ---: |
+| 0.8x the true rate | 0.158 px | 1.9 px |
+| 0.9x the true rate | 0.124 px | 1.6 px |
+| 1.0x the true rate | 0.102 px | 1.2 px |
+| 1.1x the true rate | 0.101 px | 0.9 px |
+| 1.2x the true rate | 0.123 px | 1.6 px |
+<!-- rs_motion:end -->
+
+A 20% error in the pan rate costs 0.056 px of residual and under a kelvin of focal length - 1.9 px
+against 1.2 at the true rate - which is a much softer requirement than it looks. The reason is that
+the shear is only about four pixels across the frame, so a fifth of it is 0.8 px of shear, and a
+shear is close to a projective distortion that each view's own pose absorbs; what survives lands in
+the focal length, which is why that column moves while the residual barely does. So the correction
+needs the direction of the sweep and a rate within about a fifth, not an accurate gyro.
 
 ## Reproduce it
 
@@ -530,7 +573,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  74 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  80 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

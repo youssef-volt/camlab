@@ -41,6 +41,14 @@ def one_view(k=3, noise=0.0, supersample=4):
 
 uv = np.array([[0.1, 0.2], [-0.3, 0.05], [0.0, 0.0], [0.45, -0.4]])
 round_trip = pinhole.undistort(pinhole.distort(uv, D_TRUE), D_TRUE)
+# every part of this file is run on its own by tests/parts.py, so anything a later block needs has
+# to be defined above the first check rather than in the block that happens to come first
+import json as _json
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(_root, "results", "calibration.json")) as _fh:
+    _rep = _json.load(_fh)
+_text = open(os.path.join(_root, "README.md")).read()
+
 check("the distortion inverts to 1e-12", np.max(np.abs(round_trip - uv)) < 1e-12,
       np.max(np.abs(round_trip - uv)))
 
@@ -134,12 +142,7 @@ check("the corner error falls when the renderer is sharper",
       _render[0]["median_px"] > _render[1]["median_px"] and _render[0]["p90_px"] > _render[1]["p90_px"],
       [(r["median_px"], r["p90_px"]) for r in _render])
 
-import json as _json
-_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-with open(os.path.join(_root, "results", "calibration.json")) as _fh:
-    _rep = _json.load(_fh)
 _rows = _rep.get("render") or []
-_text = open(os.path.join(_root, "README.md")).read()
 check("the committed render sweep has three rows", len(_rows) == 3, len(_rows))
 check("the README quotes the render sweep it measured",
       all(("| %d | %.3f px | %.3f px | %.3f px |" % (r["supersample"], r["median_px"],
@@ -408,12 +411,13 @@ check("the wide rows are as accurate as the narrow ones, on the views that could
 check("a framing the labeller cannot place is refused rather than answered",
       not any(r["ok"] for r in _wide_rows if r["scale"] == 0.35),
       [r["ok"] for r in _wide_rows if r["scale"] == 0.35])
-_here = os.path.abspath(__file__)
-_n_checks = sum(1 for _n in ast.walk(ast.parse(open(_here).read()))
+# the count is of the whole file, not of whatever range is being run: tests/parts.py runs each part
+# on its own, and a guard that counted the part would have to change the README seven times
+_full_script = os.path.join(_root, "tests", "test_camlab.py")
+_n_checks = sum(1 for _n in ast.walk(ast.parse(open(_full_script).read()))
                 if isinstance(_n, ast.Call) and getattr(_n.func, "id", None) == "check")
 check("the README states how many checks this file runs",
-      ("%d checks" % _n_checks) in open(os.path.join(os.path.dirname(os.path.dirname(_here)),
-                                                     "README.md")).read(), _n_checks)
+      ("%d checks" % _n_checks) in open(os.path.join(_root, "README.md")).read(), _n_checks)
 _flat = " ".join(_readme_wide.split())
 check("the README states what the wide framing does now, not only the table",
       "434.7 px" in _flat and "0.114" in _flat and "refuses" in _flat.lower())
@@ -438,3 +442,25 @@ if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
     sys.exit(1)
 print("all tests passed")
+
+# the rolling-shutter correction: the committed sweep is what the README quotes, and it does what the
+# section claims
+_cal = json.load(open(os.path.join(_root, "results", "calibration.json")))
+check("the rolling-shutter correction is committed with its sweep",
+      len(_cal["rs_fix"]) == 4 and len(_cal["rs_motion"]) == 5)
+_rows = {r["row_time_s"]: r for r in _cal["rs_fix"]}
+check("the correction returns the worst readout to the global-shutter residual",
+      abs(_rows[30e-6]["rms_corrected"] - _rows[0.0]["rms_corrected"]) < 0.01,
+      (_rows[30e-6]["rms_corrected"], _rows[0.0]["rms_corrected"]))
+check("and the focal length with it",
+      _rows[30e-6]["focal_corrected"] < 2.0 and _rows[30e-6]["focal_raw"] > 20.0,
+      _rows[30e-6])
+check("every readout gets worse uncorrected and no worse corrected",
+      all(r["rms_raw"] >= r["rms_corrected"] for r in _cal["rs_fix"]))
+_mot = {r["factor"]: r for r in _cal["rs_motion"]}
+check("a pan rate wrong by a fifth is tolerated",
+      _mot[0.8]["rms_px"] < 0.2 and _mot[1.2]["rms_px"] < 0.2, (_mot[0.8], _mot[1.2]))
+check("the README quotes both correction tables",
+      _text.count("| 30 us | 14.4 ms | 0.518 px | 0.102 px | 26.4 px | 1.2 px |") == 1
+      and "| 0.8x the true rate | 0.158 px | 1.9 px |" in _text)
+
