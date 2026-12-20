@@ -316,6 +316,12 @@ _readme_seeds = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspat
 check("the README quotes the seed sweep and says what one seed cannot",
       "What one seed cannot say" in _readme_seeds
       and "0.087 +/- 0.004 px" in _readme_seeds)
+# the table above the prose was the third section the generator produced and the committed report did
+# not carry, so the README's twelve-seed numbers had no artifact behind them either. Held to it now.
+_seeds_committed = _rep.get("render_seeds") or []
+check("the committed report carries the seed sweep the README quotes",
+      len(_seeds_committed) == 3 and bench.render_seed_markdown(_seeds_committed) in _readme_seeds,
+      len(_seeds_committed))
 
 
 # a fifth distortion term the fit does not have: measured, and it changes nothing at this framing

@@ -60,6 +60,12 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.030 | 12 | 0.097 px | 0.29 px | 1.39 px |
 | 0.060 | 12 | 0.097 px | 0.34 px | 1.26 px |
 
+| supersamples | seeds | mean corner error | 95% interval | min | max |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 12 | 0.138 px | +/- 0.007 px | 0.122 px | 0.158 px |
+| 4 | 12 | 0.087 px | +/- 0.004 px | 0.078 px | 0.102 px |
+| 8 | 12 | 0.072 px | +/- 0.005 px | 0.061 px | 0.093 px |
+
 | lateral CA | radial bias | corner error | corners found |
 | ---: | ---: | ---: | ---: |
 | 0.00% | +0.006 px | 0.106 px | 54 |
