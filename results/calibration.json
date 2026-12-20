@@ -150,47 +150,47 @@
   {
    "tilt_deg": 30,
    "views": 16,
-   "views_labelled": 16,
+   "views_labelled": 14,
    "corners_detected_median": 54.0,
    "corners_wanted": 54,
-   "corners_used_median": 53.5,
-   "corner_median_px": 0.09459206550647228
+   "corners_used_median": 54.0,
+   "corner_median_px": 0.08576673792814138
   },
   {
    "tilt_deg": 35,
    "views": 16,
-   "views_labelled": 16,
+   "views_labelled": 11,
    "corners_detected_median": 53.0,
    "corners_wanted": 54,
-   "corners_used_median": 50.0,
-   "corner_median_px": 0.10390152666568259
+   "corners_used_median": 52.0,
+   "corner_median_px": 0.10448696378488556
   },
   {
    "tilt_deg": 40,
    "views": 16,
-   "views_labelled": 15,
+   "views_labelled": 5,
    "corners_detected_median": 52.5,
    "corners_wanted": 54,
-   "corners_used_median": 48.0,
-   "corner_median_px": 0.09404438961482532
+   "corners_used_median": 53.0,
+   "corner_median_px": 0.1056666509276908
   },
   {
    "tilt_deg": 45,
    "views": 16,
-   "views_labelled": 16,
+   "views_labelled": 7,
    "corners_detected_median": 49.5,
    "corners_wanted": 54,
    "corners_used_median": 48.0,
-   "corner_median_px": 0.10559038579696509
+   "corner_median_px": 0.08922270439610329
   },
   {
    "tilt_deg": 50,
    "views": 16,
-   "views_labelled": 9,
+   "views_labelled": 4,
    "corners_detected_median": 49.0,
    "corners_wanted": 54,
-   "corners_used_median": 48.0,
-   "corner_median_px": 0.1274647625123349
+   "corners_used_median": 50.0,
+   "corner_median_px": 0.13314174694166442
   }
  ],
  "tilt_fail": [
@@ -202,6 +202,7 @@
    "too_few_detections": 0,
    "no_affine_seed": 0,
    "growth_short": 0,
+   "assign_rejected": 0,
    "seed_points_median": 52.0,
    "cells_median": 54.0,
    "corners_wanted": 54
@@ -209,25 +210,27 @@
   {
    "tilt_deg": 45,
    "views": 16,
-   "labelled": 16,
-   "transposed": 6,
+   "labelled": 7,
+   "transposed": 4,
    "too_few_detections": 0,
    "no_affine_seed": 0,
    "growth_short": 0,
-   "seed_points_median": 38.0,
+   "assign_rejected": 9,
+   "seed_points_median": 39.0,
    "cells_median": 48.0,
    "corners_wanted": 54
   },
   {
    "tilt_deg": 50,
    "views": 16,
-   "labelled": 9,
-   "transposed": 5,
+   "labelled": 4,
+   "transposed": 3,
    "too_few_detections": 1,
    "no_affine_seed": 0,
    "growth_short": 6,
-   "seed_points_median": 36.0,
-   "cells_median": 48.0,
+   "assign_rejected": 5,
+   "seed_points_median": 39.0,
+   "cells_median": 49.0,
    "corners_wanted": 54
   }
  ],

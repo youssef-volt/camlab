@@ -63,6 +63,10 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
         # it lands nearest; a view whose residuals say it is not a lattice is refused
         grid, mask, assign_residual = dt.assign_by_homography(pts, grid, mask)
         if grid is None:
+            if lattice_diag:
+                # the lattice returned a grid and the homography refused it: a stage the failure
+                # table used to leave out, so a view it counted as labelled never reached a fit
+                lat_info[-1]["stage"] = "assign_rejected"
             continue
         ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
         ref = np.where(np.isfinite(ref), ref, 0.0)
@@ -536,12 +540,13 @@ def to_markdown(rep):
                             else "none"))
         lines.append("")
     if rep.get("tilt_fail"):
-        lines += ["| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed |",
-                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        lines += ["| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment refused |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
         for r in rep["tilt_fail"]:
-            lines.append("| %d deg | %d | %d | %d | %d | %d | %d |"
+            lines.append("| %d deg | %d | %d | %d | %d | %d | %d | %d |"
                          % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
-                            r["growth_short"], r["too_few_detections"], r["no_affine_seed"]))
+                            r["growth_short"], r["too_few_detections"], r["no_affine_seed"],
+                            r["assign_rejected"]))
         lines.append("")
     if rep.get("k3"):
         lines += [k3_markdown(rep["k3"]), ""]
@@ -608,16 +613,18 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
     ``tilt_sweep`` counts the views that come back labelled. This one runs the same views through
     the same seeds and records the stage the labelling reached, so a lost view is attributed to a
     cause instead of being counted: too few detections to start, no affine seed set of twelve
-    points, or growth that stopped short of three quarters of the board. A transposed return is not
-    a failure - the board came back rotated by a quarter turn, which is a pose, and the view is
-    labelled.
+    points, growth that stopped short of three quarters of the board, or a grid the lattice returned
+    and the homography assignment then refused. That last stage was missing until 20 December, and
+    its absence is why this table used to report more labelled views than the pipeline could fit: it
+    counted a grid that never reached a calibration. A transposed return is not a failure - the board
+    came back rotated by a quarter turn, which is a pose, and the view is labelled.
     """
     rows = []
     nx, ny, _ = BOARD
     want = nx * ny
     for tilt in tilts_deg:
         counts = {"ok": 0, "transposed": 0, "too_few_detections": 0, "no_affine_seed": 0,
-                  "growth_short": 0}
+                  "growth_short": 0, "assign_rejected": 0}
         detected, seeds_pts, cells = [], [], []
         for seed in seeds:
             views = rd.tilt_views(tilt_deg=tilt, n=n_views, seed=seed + 7)
@@ -637,6 +644,7 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
             "too_few_detections": counts["too_few_detections"],
             "no_affine_seed": counts["no_affine_seed"],
             "growth_short": counts["growth_short"],
+            "assign_rejected": counts["assign_rejected"],
             "seed_points_median": float(np.median(seeds_pts)) if seeds_pts else 0.0,
             "cells_median": float(np.median(cells)) if cells else 0.0,
             "corners_wanted": want,

@@ -152,23 +152,25 @@ python3 -m camlab bench --only tilt
 | tilt from straight down | views labelled | corners found | corners used | corner error |
 | --- | --- | --- | --- | --- |
 | 20 deg | 16 of 16 | 54 of 54 | 54 | 0.114 px |
-| 30 deg | 16 of 16 | 54 of 54 | 54 | 0.095 px |
-| 35 deg | 16 of 16 | 53 of 54 | 50 | 0.104 px |
-| 40 deg | 15 of 16 | 52 of 54 | 48 | 0.094 px |
-| 45 deg | 16 of 16 | 50 of 54 | 48 | 0.106 px |
-| 50 deg | 9 of 16 | 49 of 54 | 48 | 0.127 px |
+| 30 deg | 14 of 16 | 54 of 54 | 54 | 0.086 px |
+| 35 deg | 11 of 16 | 53 of 54 | 52 | 0.104 px |
+| 40 deg | 5 of 16 | 52 of 54 | 53 | 0.106 px |
+| 45 deg | 7 of 16 | 50 of 54 | 48 | 0.089 px |
+| 50 deg | 4 of 16 | 49 of 54 | 50 | 0.133 px |
 ```
 
 Two things are worth reading off it. The detector keeps finding almost the whole board at 50 degrees,
 49 of the 54 corners, and the error of the ones it finds barely moves: 0.114 px at 20 degrees and
-0.127 at 50. What fails is the ordering. At 50 degrees seven of sixteen views come back with no grid
-at all, and the ones that do are missing the corners furthest from the camera. So the ceiling belongs
-to the lattice rather than the detector, and it is not gradual: 45 degrees still labels every view,
-50 loses half of them.
+0.133 at 50. What fails is the ordering, and it fails much earlier than this table said until 20
+December: the views that come back labelled fall from sixteen of sixteen at 20 degrees to five at 40,
+seven at 45 and four at 50. The ceiling belongs to the lattice rather than to the detector, and it is
+not gradual - but it is not a cliff at 45 degrees either, and the previous version of this table
+(16 of 16 at 45, 9 of 16 at 50) was counting views the lattice labelled and the homography assignment
+then refused. The count that matters is the one that reaches a calibration.
 
 The practical answer is about 40 degrees. Past that, take more views at a gentler tilt. The corners
-used column also shows the milder version of the same thing: from 35 degrees on, the lattice drops a
-few corners even in the views it does label, 48 to 50 of 54.
+used column also shows the milder version of the same thing: from 30 degrees on, the lattice drops a
+few corners even in the views it does label, 48 to 53 of 54.
 
 ### A fifth distortion term, and why this bench cannot show it
 
@@ -237,23 +239,35 @@ be attributed instead of counted:
 python3 -m camlab bench --only tiltfail
 ```
 ```
-| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed |
-| --- | --- | --- | --- | --- | --- | --- |
-| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 |
-| 45 deg | 16 | 16 | 6 | 0 | 0 | 0 |
-| 50 deg | 16 | 9 | 5 | 6 | 1 | 0 |
+| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment refused |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 | 0 |
+| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 9 |
+| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 5 |
 ```
 
-The seven views lost at 50 degrees are six that stopped inside the growth step and one that never had
-enough detections to start - 38 corners, just under the forty the labelling asks for before it begins.
+The last column is the one this table was missing, and it was missing in the direction that flatters
+the pipeline. At 45 degrees the growth step finishes on all sixteen views and the homography
+assignment then refuses nine of them, so seven reach a calibration; at 50 degrees twelve views are
+lost in three ways: six stopped inside the growth step, one never had enough detections to start, and
+five were refused by the assignment after the lattice had returned a grid. Counting only the stages
+the lattice reports put 16 of 16 at 45 and 9 of 16 at 50, and both of those numbers were wrong in the
+same way: a grid that the assignment then threw away is not a labelled view.
+
 The affine seed never fails at any tilt here: on the views it does label at 50 degrees it still finds a
-median of 36 points sitting on an affine grid, well past the twelve it needs. Nor is the detector what
-loses them: the six that stopped inside growth had 41 to 51 of the 54 corners in hand. So the ceiling sits in
-the growth step, whose only rejection is the half-step radius: it predicts the next corner by
-extrapolating the last step along a row, and on a steeply tilted board that extrapolation overshoots
+median of 39 points sitting on an affine grid, well past the twelve it needs. Nor is the detector what
+loses them in the growth cases: the views that stopped inside growth had most of the 54 corners in
+hand when growth began. Inside growth the only rejection is the half-step radius: it predicts the next corner
+by extrapolating the last step along a row, and on a steeply tilted board that extrapolation overshoots
 the next corner by more than half a step near the far edge, where the rows are compressed hardest. A
 fix would have to change that radius, not the seed, and it would have to survive the corners the
 lattice already drops at 45 degrees.
+
+The assignment column also says where a fix is cheapest. Nine of the sixteen views at 45 degrees and
+five at 50 are refused after the lattice produced a full grid, which is a residual test against a
+homography, not a growth failure: the tolerance is the thing to look at there, and the honest way to
+look at it is a view whose labelling is right and whose residual is large anyway, which this bench
+does not construct.
 
 The transposed column is the part the labelled column hides: at 20 degrees seven of sixteen views come
 back with the board turned a quarter turn, and the retry that transposes the grid is what keeps them.
@@ -478,10 +492,11 @@ the Limits entry: the estimation is not the hard part, and being wrong about it 
 - **Mild tilt by design.** The views are a ring around the board with the camera 36 to 42 cm above it.
   Strongly tilted views are what make the focal length well conditioned, and the lattice growth here
   assumes neighbouring corners stay neighbours in the image, which a very oblique view breaks. The
-  break is measured in the table above: every view labels at 45 degrees off straight down, 9 of 16 at
-  50, while the detector still finds 49 of the 54 corners there. The stage the labelling reaches
-  locates it: of the seven views lost at 50 degrees, six stop inside the growth step and one starts
-  with too few detections, and the affine seed never fails.
+  break is measured in the table above: 7 of 16 views reach a calibration at 45 degrees off straight
+  down and 4 of 16 at 50, while the detector still finds 49 of the 54 corners there. The stage the
+  labelling reaches locates it: at 45 degrees every view gets through the growth step and the
+  homography assignment refuses nine of them; at 50 six views stop inside growth, one starts with too
+  few detections and five are refused by the assignment. The affine seed never fails.
 - **Four distortion terms, and the wide lens is limited by the board rather than by the fifth term.**
   k1, k2, p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to
   one where the board reaches r/f = 0.83 and then 1.39, and the finding is that the four-term model is
@@ -612,7 +627,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  84 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  87 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

@@ -160,16 +160,18 @@ check("the README tilt table matches the committed sweep",
           for r in _tilt),
       [(r["tilt_deg"], r["views_labelled"]) for r in _tilt])
 _by_tilt = {r["tilt_deg"]: r for r in _tilt}
-check("every view labels at 20 and 45 degrees, and most fail at 50",
-      _by_tilt[20]["views_labelled"] == _by_tilt[20]["views"]
-      and _by_tilt[45]["views_labelled"] == _by_tilt[45]["views"]
-      and _by_tilt[50]["views_labelled"] < 0.7 * _by_tilt[50]["views"],
+# exact counts, because the loose version of this check passed for a year while the table it guards
+# was double the pipeline's real yield at 45 degrees: 16 of 16 there was the lattice returning a grid,
+# not a view reaching a calibration. A number this load-bearing is held to the value, not to a bound.
+check("the labelled views per tilt are the six the code produces",
+      [(r["tilt_deg"], r["views_labelled"]) for r in _tilt]
+      == [(20, 16), (30, 14), (35, 11), (40, 5), (45, 7), (50, 4)],
       [(r["tilt_deg"], r["views_labelled"]) for r in _tilt])
 check("and the detector, not the ordering, is what survives at 50 degrees",
       _by_tilt[50]["corners_detected_median"] > 0.85 * _by_tilt[50]["corners_wanted"],
       _by_tilt[50]["corners_detected_median"])
 check("the README says where the break is", "about 40 degrees" in _text
-      and "9 of 16 at" in _text)
+      and "7 of 16 views reach a calibration at 45 degrees" in _text)
 
 # the per-view residuals: they add up to the overall rms, and they find the view that was spoiled
 _clean = bench.one(noise=0.005, n_views=8, seed=0)
@@ -248,14 +250,15 @@ check("the labelling reports the stage it reached",
 
 _fail = bench.tilt_failures(tilts_deg=(50,))[0]
 check("the 50 degree views are lost inside the growth step, not at the seed",
-      _fail["views"] == 16 and _fail["labelled"] == 9 and _fail["growth_short"] == 6
-      and _fail["too_few_detections"] == 1 and _fail["no_affine_seed"] == 0, _fail)
+      _fail["views"] == 16 and _fail["labelled"] == 4 and _fail["growth_short"] == 6
+      and _fail["too_few_detections"] == 1 and _fail["no_affine_seed"] == 0
+      and _fail["assign_rejected"] == 5, _fail)
 check("the tilt failure table adds up",
       _fail["growth_short"] + _fail["too_few_detections"] + _fail["no_affine_seed"]
-      == _fail["views"] - _fail["labelled"], _fail)
-_quoted = "| 50 deg | %d | %d | %d | %d | %d | %d |" % (
+      + _fail["assign_rejected"] == _fail["views"] - _fail["labelled"], _fail)
+_quoted = "| 50 deg | %d | %d | %d | %d | %d | %d | %d |" % (
     _fail["views"], _fail["labelled"], _fail["transposed"], _fail["growth_short"],
-    _fail["too_few_detections"], _fail["no_affine_seed"])
+    _fail["too_few_detections"], _fail["no_affine_seed"], _fail["assign_rejected"])
 check("the README quotes the tilt failure table",
       _quoted in " ".join(open(os.path.join(os.path.dirname(os.path.dirname(
           os.path.abspath(__file__))), "README.md")).read().split()), _quoted)
@@ -491,6 +494,17 @@ check("a free-pose fit absorbs most of the shear, so the estimate is far below t
 check("and the correction built on it still takes most of the focal error out",
       _est["focal_estimated"] < 0.25 * _est["focal_raw"]
       and _est["focal_true_rate"] <= _est["focal_estimated"], _est)
+# the tilt table was quoted from the failure count rather than from the pipeline, and was stale by
+# a factor of two at 45 degrees until 20 December. It is held to the code now, row by row.
+# the two ends of the table, at the sweep's own settings, so the guard sees the same numbers the
+# README does: a guard run at fewer views measures a different quantity and cannot catch a stale row.
+for _r in bench.tilt_sweep(tilts_deg=(20, 50)):
+    check("the tilt table row at %d deg is what the code produces" % _r["tilt_deg"],
+          ("| %d deg | %d of %d | %d of %d | %d | %.3f px |" % (
+              _r["tilt_deg"], _r["views_labelled"], _r["views"], _r["corners_detected_median"],
+              _r["corners_wanted"], _r["corners_used_median"], _r["corner_median_px"])) in _text,
+          _r)
+
 check("the README quotes the estimated-rate table",
       all(line in _text for line in
           bench.rs_estimate_markdown(bench.rs_estimate_sweep()).splitlines() if line.startswith("|")))
