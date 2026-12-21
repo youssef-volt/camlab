@@ -529,10 +529,58 @@ this file, so switching it means regenerating the whole bench and re-reading eve
 its own window's work. What is measured here is that the switch is worth making and where it should
 land.
 
+## The noise a sensor has, against the noise this renderer has
+
+The Limits say there is no sensor here, and the renderer's noise is one of the places that shows: a
+Gaussian sigma for the whole frame, which is what a pixel with an infinite well would give. A real
+pixel counts electrons, so its noise is the square root of what it counts - larger on the bright
+square than on the dark background, and smaller as the light falls.
+
+```bash
+python3 -c "from camlab import bench; print(bench.shot_noise_markdown(bench.shot_noise_sweep()))"
+```
+```
+<!-- shot-noise:start -->
+| noise sigma | exposure | noise model | median corner error | focal length error |
+| ---: | ---: | --- | ---: | ---: |
+| 0.005 | 1.00x | constant sigma | 0.123 px | 0.85 px |
+| 0.005 | 1.00x | shot noise | 0.127 px | 0.80 px |
+| 0.005 | 0.50x | constant sigma | 0.123 px | 0.66 px |
+| 0.005 | 0.50x | shot noise | 0.129 px | 0.79 px |
+| 0.005 | 0.25x | constant sigma | 0.125 px | 0.96 px |
+| 0.005 | 0.25x | shot noise | 0.126 px | 0.78 px |
+| 0.020 | 1.00x | constant sigma | 0.125 px | 0.96 px |
+| 0.020 | 1.00x | shot noise | 0.127 px | 0.80 px |
+| 0.020 | 0.50x | constant sigma | 0.118 px | 1.10 px |
+| 0.020 | 0.50x | shot noise | 0.129 px | 0.79 px |
+| 0.020 | 0.25x | constant sigma | 0.139 px | 1.38 px |
+| 0.020 | 0.25x | shot noise | 0.126 px | 0.78 px |
+<!-- shot-noise:end -->
+```
+
+At the low sigma the two models agree to 0.006 px at every exposure, so on this board the noise model
+is not what decides the corner error - the renderer's own quarter-pixel grid is, at 0.085 px, and both
+of these sit a little above it. Where they part is the strong-noise row at a quarter exposure: the
+constant sigma goes to 0.139 px and the shot model stays at 0.126, because the constant one keeps its
+sigma while the board it is riding on gets fainter, and the shot one fades with it. So a constant sigma
+at a matched mean is the pessimistic model for a dim frame and the optimistic one for a bright one, and
+the error it causes is 0.013 px - a tenth of the corner error, on the worst row, at four times the
+renderer's floor.
+
+The focal column is not a finding: it moves by more than the effect does, on two seeds per row, so
+what is here is the corner error and the noise model's own closed form (a flat patch at half intensity
+measures 0.00501 against the predicted 0.005). Separating the intrinsics would need more seeds than a
+window has.
+
 ## Limits
 
 - **No real lens.** The camera is a model. There is no lens that was measured and no sensor: the
-  renderer produces a clean image with optional Gaussian noise. Rolling shutter is now a switch
+  renderer produces a clean image with optional Gaussian noise, which is one sigma for the whole
+  frame. Shot noise - the square root of what a pixel counts, so larger on the bright square and
+  smaller as the light falls - is a switch now (`add_shot_noise`, the section above), and at the same
+  mean sigma it moves the corner error by at most 0.013 px on this board, at a quarter exposure where
+  the two models disagree most. It is still a renderer: no read-out chain, no black level, no
+  exposure time. Rolling shutter is now a switch
   rather than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s
   pan shears the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error
   from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction is in the pipeline the tables come from, but the section above measures
@@ -752,7 +800,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  101 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  106 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

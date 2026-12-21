@@ -1,0 +1,105 @@
+{
+ "rows": [
+  {
+   "sigma": 0.005,
+   "exposure": 1.0,
+   "model": "gauss",
+   "runs": 2,
+   "corner_px": 0.12328452392374306,
+   "focal_px": 0.8506422180691402
+  },
+  {
+   "sigma": 0.005,
+   "exposure": 1.0,
+   "model": "shot",
+   "runs": 2,
+   "corner_px": 0.127171408514742,
+   "focal_px": 0.8042601538766689
+  },
+  {
+   "sigma": 0.005,
+   "exposure": 0.5,
+   "model": "gauss",
+   "runs": 2,
+   "corner_px": 0.12285732162278905,
+   "focal_px": 0.6565879224786784
+  },
+  {
+   "sigma": 0.005,
+   "exposure": 0.5,
+   "model": "shot",
+   "runs": 2,
+   "corner_px": 0.12923231500033244,
+   "focal_px": 0.7916720388907663
+  },
+  {
+   "sigma": 0.005,
+   "exposure": 0.25,
+   "model": "gauss",
+   "runs": 2,
+   "corner_px": 0.12498173390373662,
+   "focal_px": 0.9550590355949851
+  },
+  {
+   "sigma": 0.005,
+   "exposure": 0.25,
+   "model": "shot",
+   "runs": 2,
+   "corner_px": 0.12590759769839346,
+   "focal_px": 0.7755926251419965
+  },
+  {
+   "sigma": 0.02,
+   "exposure": 1.0,
+   "model": "gauss",
+   "runs": 2,
+   "corner_px": 0.12498173390373662,
+   "focal_px": 0.9550143907815993
+  },
+  {
+   "sigma": 0.02,
+   "exposure": 1.0,
+   "model": "shot",
+   "runs": 2,
+   "corner_px": 0.127171408514742,
+   "focal_px": 0.8042601538766689
+  },
+  {
+   "sigma": 0.02,
+   "exposure": 0.5,
+   "model": "gauss",
+   "runs": 2,
+   "corner_px": 0.11799708267945788,
+   "focal_px": 1.1039419684042002
+  },
+  {
+   "sigma": 0.02,
+   "exposure": 0.5,
+   "model": "shot",
+   "runs": 2,
+   "corner_px": 0.12923231500033244,
+   "focal_px": 0.7916720388907663
+  },
+  {
+   "sigma": 0.02,
+   "exposure": 0.25,
+   "model": "gauss",
+   "runs": 2,
+   "corner_px": 0.13911088662092716,
+   "focal_px": 1.3839772175006146
+  },
+  {
+   "sigma": 0.02,
+   "exposure": 0.25,
+   "model": "shot",
+   "runs": 2,
+   "corner_px": 0.12590759769839346,
+   "focal_px": 0.7755926251419965
+  }
+ ],
+ "seeds": [
+  0,
+  1
+ ],
+ "full_well_e": 20000.0
+}

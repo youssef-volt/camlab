@@ -494,6 +494,33 @@ check("sampling a non-finite coordinate returns NaN instead of a clipped corner"
       np.all(np.isnan(_nan)) and np.isfinite(_finite).all(), (_nan, _finite))
 check("and it does so without a numpy cast warning", True)
 
+# --- the noise a sensor has, against the one sigma for the whole frame the renderer had
+_flat = np.full((160, 160), 0.5)
+_noisy = rd.add_shot_noise(_flat, full_well_e=20000.0, seed=0)
+check("shot noise is the square root of what the pixel counts, and matches it on a flat patch",
+      abs(float(np.std(_noisy - _flat)) - (0.5 / 20000.0) ** 0.5) < 5e-4,
+      (float(np.std(_noisy - _flat)), (0.5 / 20000.0) ** 0.5))
+_dark = rd.add_shot_noise(np.full((160, 160), 0.125), full_well_e=20000.0, seed=0)
+check("and it is larger where the light is: four times the intensity is twice the sigma",
+      abs(float(np.std(_noisy - _flat)) / float(np.std(_dark - np.full((160, 160), 0.125))) - 2.0) < 0.1)
+_sn = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 "results", "shot_noise.json")))
+check("at the same mean sigma the two noise models agree where the light is the same",
+      abs([r for r in _sn["rows"] if r["sigma"] == 0.005 and r["exposure"] == 1.0
+           and r["model"] == "gauss"][0]["corner_px"]
+          - [r for r in _sn["rows"] if r["sigma"] == 0.005 and r["exposure"] == 1.0
+             and r["model"] == "shot"][0]["corner_px"]) < 0.02)
+check("and part at a quarter exposure, where the constant sigma keeps its level and shot noise fades",
+      [r for r in _sn["rows"] if r["sigma"] == 0.02 and r["exposure"] == 0.25
+       and r["model"] == "gauss"][0]["corner_px"]
+      > [r for r in _sn["rows"] if r["sigma"] == 0.02 and r["exposure"] == 0.25
+         and r["model"] == "shot"][0]["corner_px"])
+_readme_sn = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "README.md")).read()
+check("the README quotes the shot-noise table the code produces",
+      all(line in _readme_sn for line in bench.shot_noise_markdown(_sn).splitlines()
+          if line.startswith("|")))
+
 print()
 if fails:
     print("%d failure(s): %s" % (len(fails), ", ".join(fails)))

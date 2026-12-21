@@ -19,7 +19,8 @@ BOARD = (9, 6, 0.025)
 
 def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE,
             diag=False, bad_view=None, bad_jitter_px=0.0, *, include_view_indices=False,
-            lattice_diag=False, rs_row_time_s=0.0, rs_omega_rad_s=0.0):
+            lattice_diag=False, rs_row_time_s=0.0, rs_omega_rad_s=0.0,
+            noise_model="gauss", exposure=1.0, full_well_e=20000.0, read_sigma=0.0):
     """Render the views and detect the corners: the input side of the pipeline.
 
     The corner error is measured against the nearest true corner rather than against the
@@ -47,8 +48,15 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
                                     supersample=supersample)
         else:
             img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
+        if exposure != 1.0:
+            # a dimmer exposure of the same board: fewer electrons, same geometry
+            img = img * exposure
         if noise > 0:
-            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+            if noise_model == "shot":
+                img = rd.add_shot_noise(img, full_well_e=full_well_e, read_sigma=read_sigma,
+                                        seed=seed * 1000 + k)
+            else:
+                img = rd.add_noise(img, noise, seed=seed * 1000 + k)
         pts = dt.find_corners(img)
         n_detected.append(len(pts))
         if lattice_diag:
@@ -505,6 +513,45 @@ def rs_estimate_markdown(rows):
             % (worst["omega_estimated"], worst["omega_true"], worst["readout_ms"],
                worst["focal_raw"], worst["focal_estimated"], worst["focal_true_rate"],
                worst["rms_raw"], worst["rms_estimated"], worst["rms_true_rate"]), width=92))
+    return "\n".join(lines)
+
+
+def shot_noise_sweep(sigmas=(0.005, 0.02), exposures=(1.0, 0.5, 0.25), n_views=8, seeds=(0, 1),
+                     full_well_e=20000.0):
+    """A constant sigma against the noise a sensor actually has, at the same mean level.
+
+    The Limits say there is no sensor: the renderer's noise is Gaussian with one sigma for the whole
+    frame. A real pixel's noise is the square root of what it counts, so it is larger on the bright
+    square than on the dark background and it grows as the exposure falls - neither of which a
+    constant sigma can do. Each row renders the same views both ways at the same mean sigma, so the
+    only difference is where the noise sits and how it scales with the light.
+    """
+    rows = []
+    for sigma in sigmas:
+        for ex in exposures:
+            for model in ("gauss", "shot"):
+                runs = [one(noise=sigma, n_views=n_views, seed=s, noise_model=model, exposure=ex,
+                            full_well_e=full_well_e) for s in seeds]
+                runs = [r for r in runs if r.get("ok")]
+                if not runs:
+                    rows.append({"sigma": sigma, "exposure": ex, "model": model,
+                                 "runs": 0, "corner_px": None, "focal_px": None})
+                    continue
+                rows.append({"sigma": sigma, "exposure": ex, "model": model, "runs": len(runs),
+                             "corner_px": float(np.median([r["corner_median_px"] for r in runs])),
+                             "focal_px": float(np.median([r["focal_err_px"] for r in runs]))})
+    return {"rows": rows, "seeds": list(seeds), "full_well_e": full_well_e}
+
+
+def shot_noise_markdown(rep) -> str:
+    lines = ["| noise sigma | exposure | noise model | median corner error | focal length error |",
+             "| ---: | ---: | --- | ---: | ---: |"]
+    for r in rep["rows"]:
+        lines.append("| %.3f | %.2fx | %s | %s | %s |" % (
+            r["sigma"], r["exposure"],
+            "constant sigma" if r["model"] == "gauss" else "shot noise",
+            "-" if r["corner_px"] is None else "%.3f px" % r["corner_px"],
+            "-" if r["focal_px"] is None else "%.2f px" % r["focal_px"]))
     return "\n".join(lines)
 
 

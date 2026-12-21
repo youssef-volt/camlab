@@ -201,6 +201,23 @@ def add_noise(img, sigma=0.0, seed=0):
     return np.clip(img + rng.normal(0.0, sigma, img.shape), 0.0, 1.0)
 
 
+def add_shot_noise(img, full_well_e=20000.0, read_sigma=0.0, seed=0):
+    """The noise a sensor has, rather than a constant: photon shot noise, plus a read floor.
+
+    The renderer's other noise is Gaussian with one sigma for the whole frame, which is what a sensor
+    with an infinite well would give. A real pixel counts electrons: ``full_well_e`` of them at
+    saturation, so a pixel at intensity ``I`` counts ``I * full_well_e`` of them and its own noise is
+    the square root of that, ``sqrt(I / full_well_e)`` in intensity units. The noise is therefore
+    larger on the bright square than on the dark background and scales with exposure, and ``read_sigma``
+    is the floor that stays when there is no light at all.
+    """
+    rng = np.random.default_rng(seed)
+    i = np.clip(img, 0.0, 1.0)
+    shot = np.sqrt(i / float(full_well_e))
+    return np.clip(i + rng.normal(0.0, 1.0, i.shape) * shot
+                   + rng.normal(0.0, read_sigma, i.shape), 0.0, 1.0)
+
+
 def tilt_views(tilt_deg=21.0, nx=9, ny=6, square_m=0.025, n=8, seed=7, distance=0.45):
     """A ring of poses at a chosen tilt, for measuring where the lattice stops working.
 
