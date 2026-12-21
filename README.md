@@ -1,5 +1,12 @@
 # camlab
 
+<p align="center">
+  <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-0b7285?style=flat-square">
+  <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20%C2%B7%20matplotlib-0b7285?style=flat-square">
+  <img alt="calibration" src="https://img.shields.io/badge/calibration-ground%20truth-1f6f43?style=flat-square">
+  <img alt="code licence" src="https://img.shields.io/badge/code%20licence-not%20chosen-6b7280?style=flat-square">
+</p>
+
 Calibrate a camera from checkerboard views, then score the answer against the camera the images were
 rendered with. Every number here is measured against a known ground truth, not against a claim.
 
@@ -11,6 +18,14 @@ A checkerboard, a pinhole model with two radial and two tangential distortion te
 that works to a tenth of a pixel, and the standard two-stage calibration: Zhang's closed form for the
 intrinsics, then one Gauss-Newton over everything. The camera is synthetic, so the truth is known
 exactly, which is the only way to say what a calibration is worth.
+
+## Run it
+
+```bash
+pip install numpy matplotlib
+python3 -m camlab calibrate --views 8 --noise 0.005      # one calibration printed beside the true camera it was rendered with
+python3 tests/test_camlab.py
+```
 
 ## What it measures
 
