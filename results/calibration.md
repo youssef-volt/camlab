@@ -47,11 +47,11 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 45 deg | 7 of 16 | 50 of 54 | 48 | 0.089 px |
 | 50 deg | 4 of 16 | 49 of 54 | 50 | 0.133 px |
 
-| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment refused |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 | 0 |
-| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 9 |
-| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 5 |
+| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment short of corners | assignment residual over |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 | 0 | 0 |
+| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 0 | 0 |
+| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 0 | 0 |
 
 | true k3 | views used | rms reprojection | focal error | principal point error |
 | ---: | ---: | ---: | ---: | ---: |
@@ -79,3 +79,4 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |
 | 8 | 0.72 px | 0.45 px | 0.0021 | 0.0530 |
 | 12 | 0.74 px | 1.03 px | 0.0048 | 0.0309 |
+

@@ -265,12 +265,20 @@ check("the 50 degree views are lost inside the growth step, not at the seed",
       _fail["views"] == 16 and _fail["labelled"] == 4 and _fail["growth_short"] == 6
       and _fail["too_few_detections"] == 1 and _fail["no_affine_seed"] == 0
       and _fail["assign_rejected"] == 5, _fail)
+check("the assignment's two refusals are counted apart",
+      _fail["assign_short"] + _fail["assign_residual"] == _fail["assign_rejected"]
+      and _fail["assign_residual"] == 4 and _fail["assign_short"] == 1, _fail)
+_fail45 = bench.tilt_failures(tilts_deg=(45,))[0]
+check("at 45 degrees the assignment is refused on its residual, not on missing corners",
+      _fail45["assign_rejected"] == 9 and _fail45["assign_residual"] == 7
+      and _fail45["assign_short"] == 2, _fail45)
 check("the tilt failure table adds up",
       _fail["growth_short"] + _fail["too_few_detections"] + _fail["no_affine_seed"]
       + _fail["assign_rejected"] == _fail["views"] - _fail["labelled"], _fail)
-_quoted = "| 50 deg | %d | %d | %d | %d | %d | %d | %d |" % (
+_quoted = "| 50 deg | %d | %d | %d | %d | %d | %d | %d | %d |" % (
     _fail["views"], _fail["labelled"], _fail["transposed"], _fail["growth_short"],
-    _fail["too_few_detections"], _fail["no_affine_seed"], _fail["assign_rejected"])
+    _fail["too_few_detections"], _fail["no_affine_seed"], _fail["assign_short"],
+    _fail["assign_residual"])
 check("the README quotes the tilt failure table",
       _quoted in " ".join(open(os.path.join(os.path.dirname(os.path.dirname(
           os.path.abspath(__file__))), "README.md")).read().split()), _quoted)

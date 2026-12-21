@@ -61,12 +61,19 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
         # the labelling is only as good as the direction its growth happened to run in, so the
         # confident labels give a homography and every detection is attached to the board corner
         # it lands nearest; a view whose residuals say it is not a lattice is refused
-        grid, mask, assign_residual = dt.assign_by_homography(pts, grid, mask)
+        assign_detail = {} if lattice_diag else None
+        grid, mask, assign_residual = dt.assign_by_homography(pts, grid, mask, detail=assign_detail)
         if grid is None:
             if lattice_diag:
                 # the lattice returned a grid and the homography refused it: a stage the failure
-                # table used to leave out, so a view it counted as labelled never reached a fit
-                lat_info[-1]["stage"] = "assign_rejected"
+                # table used to leave out, so a view it counted as labelled never reached a fit.
+                # Which gate refused it is now kept: a board with corners missing is a detection
+                # problem and a board with a wrong correspondence is an assignment problem.
+                stage = assign_detail.get("stage", "short")
+                lat_info[-1]["stage"] = ("assign_residual" if stage == "residual"
+                                         else "assign_short")
+                lat_info[-1]["assigned"] = assign_detail.get("assigned", 0)
+                lat_info[-1]["wanted"] = assign_detail.get("wanted", nx * ny)
             continue
         ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
         ref = np.where(np.isfinite(ref), ref, 0.0)
@@ -592,13 +599,13 @@ def to_markdown(rep):
                             else "none"))
         lines.append("")
     if rep.get("tilt_fail"):
-        lines += ["| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment refused |",
-                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        lines += ["| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment short of corners | assignment residual over |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
         for r in rep["tilt_fail"]:
-            lines.append("| %d deg | %d | %d | %d | %d | %d | %d | %d |"
+            lines.append("| %d deg | %d | %d | %d | %d | %d | %d | %d | %d |"
                          % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
                             r["growth_short"], r["too_few_detections"], r["no_affine_seed"],
-                            r["assign_rejected"]))
+                            r.get("assign_short", 0), r.get("assign_residual", 0)))
         lines.append("")
     if rep.get("wide_small_board"):
         lines += [wide_small_board_markdown(rep["wide_small_board"]), ""]
@@ -678,7 +685,8 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
     want = nx * ny
     for tilt in tilts_deg:
         counts = {"ok": 0, "transposed": 0, "too_few_detections": 0, "no_affine_seed": 0,
-                  "growth_short": 0, "assign_rejected": 0}
+                  "growth_short": 0, "assign_short": 0, "assign_residual": 0}
+        assigned_short = []
         detected, seeds_pts, cells = [], [], []
         for seed in seeds:
             views = rd.tilt_views(tilt_deg=tilt, n=n_views, seed=seed + 7)
@@ -686,6 +694,8 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
                                                   seed=seed, diag=True, lattice_diag=True)
             for i in info:
                 counts[i["stage"]] = counts.get(i["stage"], 0) + 1
+                if i["stage"] == "assign_short":
+                    assigned_short.append((i.get("assigned", 0), i.get("wanted", want)))
                 detected.append(i["detected"])
                 if i["stage"] in ("ok", "transposed"):
                     seeds_pts.append(i["seed_points"])
@@ -698,7 +708,12 @@ def tilt_failures(tilts_deg=(20, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
             "too_few_detections": counts["too_few_detections"],
             "no_affine_seed": counts["no_affine_seed"],
             "growth_short": counts["growth_short"],
-            "assign_rejected": counts["assign_rejected"],
+            "assign_short": counts["assign_short"],
+            "assign_residual": counts["assign_residual"],
+            "assign_rejected": counts["assign_short"] + counts["assign_residual"],
+            "assigned_median": float(np.median([a for a, _ in assigned_short]))
+            if assigned_short else 0.0,
+            "assigned_wanted": int(assigned_short[0][1]) if assigned_short else want,
             "seed_points_median": float(np.median(seeds_pts)) if seeds_pts else 0.0,
             "cells_median": float(np.median(cells)) if cells else 0.0,
             "corners_wanted": want,

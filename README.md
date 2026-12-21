@@ -239,16 +239,19 @@ be attributed instead of counted:
 python3 -m camlab bench --only tiltfail
 ```
 ```
-| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment refused |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 | 0 |
-| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 9 |
-| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 5 |
+| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment short of corners | assignment residual over |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 deg | 16 | 16 | 7 | 0 | 0 | 0 | 0 | 0 |
+| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 2 | 7 |
+| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 1 | 4 |
 ```
 
-The last column is the one this table was missing, and it was missing in the direction that flatters
-the pipeline. At 45 degrees the growth step finishes on all sixteen views and the homography
-assignment then refuses nine of them, so seven reach a calibration; at 50 degrees twelve views are
+The assignment column is the one this table was missing, and it was missing in the direction that
+flatters the pipeline. It is now two columns, because the assignment refuses a view for two different
+reasons and only one of them is a missing corner: at 45 degrees seven of the nine refusals are views
+that had their corners and lost them to a residual, and two ran out of corners to place. At 45 degrees
+the growth step finishes on all sixteen views and the homography assignment then refuses nine of them,
+so seven reach a calibration; at 50 degrees twelve views are
 lost in three ways: six stopped inside the growth step, one never had enough detections to start, and
 five were refused by the assignment after the lattice had returned a grid. Counting only the stages
 the lattice reports put 16 of 16 at 45 and 9 of 16 at 50, and both of those numbers were wrong in the
@@ -544,8 +547,13 @@ land.
   break is measured in the table above: 7 of 16 views reach a calibration at 45 degrees off straight
   down and 4 of 16 at 50, while the detector still finds 49 of the 54 corners there. The stage the
   labelling reaches locates it: at 45 degrees every view gets through the growth step and the
-  homography assignment refuses nine of them; at 50 six views stop inside growth, one starts with too
-  few detections and five are refused by the assignment. The affine seed never fails.
+  homography assignment refuses nine of them, seven because the residuals say the assignment is not a
+  lattice and two because it placed fewer than the forty corners a board needs; at 50 six views stop
+  inside growth, one starts with too few detections and five are refused by the assignment, four of
+  those on the residual. So what limits a steep view is the correspondence the labeller hands the
+  assignment rather than the number of corners the detector finds: at 45 degrees the detector still
+  finds 50 of 54, and seven of the nine refusals are views that had the corners and lost them in the
+  assignment. The affine seed never fails.
 - **Four distortion terms, and the wide lens is limited by the board rather than by the fifth term.**
   k1, k2, p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to
   one where the board reaches r/f = 0.83 and then 1.39, and the finding is that the four-term model is
@@ -722,7 +730,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  99 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  101 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

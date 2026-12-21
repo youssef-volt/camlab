@@ -241,7 +241,7 @@ def _apply_h(H, pts):
     return hom[:, :2] / hom[:, 2:3]
 
 
-def assign_by_homography(points, grid, mask, min_corners=12, max_residual=2.0):
+def assign_by_homography(points, grid, mask, min_corners=12, max_residual=2.0, detail=None):
     """Attach every detection to a board corner through a homography, or reject the view.
 
     The labelling that comes out of :func:`lattice` is only right if its growth happened to run in
@@ -252,18 +252,31 @@ def assign_by_homography(points, grid, mask, min_corners=12, max_residual=2.0):
     corner it lands nearest, one to one, and the view is refused when the residuals say the
     assignment is not a lattice - which is the honest answer for a view the labeller cannot place.
 
-    Returns (grid, mask, residual_px) or (None, None, residual).
+    Returns (grid, mask, residual_px) or (None, None, residual). Pass a dict as ``detail`` to be
+    told which gate refused a view: ``stage`` is one of ``ok``, ``too_few_labels`` (the confident
+    labels cannot even seed a homography), ``short`` (the assignment placed fewer corners than the
+    board needs) or ``residual`` (the assignment placed them, and the residuals say they are not a
+    lattice). The two refusals are not the same finding - one is missing detections and the other is
+    a wrong correspondence - and a count that merges them cannot say which.
     """
     points = np.asarray(points, dtype=float).reshape(-1, 2)
     ny, nx = mask.shape
     src = np.array([[ii, jj] for jj in range(ny) for ii in range(nx) if mask[jj, ii]], dtype=float)
     dst = np.array([grid[jj, ii] for jj in range(ny) for ii in range(nx) if mask[jj, ii]], dtype=float)
+    if detail is not None:
+        detail["stage"] = "ok"
+        detail["assigned"] = 0
+        detail["wanted"] = int(max(min_corners, 0.75 * nx * ny))
     if len(src) < max(min_corners, 4):
+        if detail is not None:
+            detail["stage"] = "too_few_labels"
         return None, None, float("inf")
     H = _homography(src, dst)
     board = np.array([[ii, jj] for jj in range(ny) for ii in range(nx)], dtype=float)
     pred = _apply_h(H, board)
     if not np.all(np.isfinite(pred)):
+        if detail is not None:
+            detail["stage"] = "too_few_labels"
         return None, None, float("inf")
     d = np.linalg.norm(points[:, None, :] - pred[None, :, :], axis=2)
     order = np.argsort(d, axis=None)
@@ -275,7 +288,11 @@ def assign_by_homography(points, grid, mask, min_corners=12, max_residual=2.0):
         if d[i, c] > 0.5 * np.median(np.linalg.norm(np.diff(pred, axis=0), axis=1)[np.isfinite(np.diff(pred, axis=0)).all(axis=1)]):
             break
         taken_pt.add(i); taken_cell.add(c); pair[c] = i
+    if detail is not None:
+        detail["assigned"] = len(pair)
     if len(pair) < max(min_corners, 0.75 * nx * ny):
+        if detail is not None:
+            detail["stage"] = "short"
         return None, None, float("inf")
     out = np.full((ny, nx, 2), np.nan)
     res = []
@@ -285,6 +302,9 @@ def assign_by_homography(points, grid, mask, min_corners=12, max_residual=2.0):
         res.append(d[i, c])
     residual = float(np.median(res))
     if residual > max_residual:
+        if detail is not None:
+            detail["stage"] = "residual"
+            detail["residual"] = residual
         return None, None, residual
     return out, np.isfinite(out[..., 0]), residual
 
