@@ -440,11 +440,6 @@ check("the wide rows are as accurate as the narrow ones, on the views that could
 check("a framing the labeller cannot place is refused rather than answered",
       not any(r["ok"] for r in _wide_rows if r["scale"] == 0.35),
       [r["ok"] for r in _wide_rows if r["scale"] == 0.35])
-# the count is of the whole file, not of whatever range is being run: tests/parts.py runs each part
-# on its own, and a guard that counted the part would have to change the README seven times
-_full_script = os.path.join(_root, "tests", "test_camlab.py")
-_n_checks = sum(1 for _n in ast.walk(ast.parse(open(_full_script).read()))
-                if isinstance(_n, ast.Call) and getattr(_n.func, "id", None) == "check")
 # the wide framing with a board that fits: the Limits' open question, answered as far as it can be
 _wsb = json.load(open(os.path.join(_root, "results", "wide_small_board.json")))
 check("the small board reaches further in normalised radius than the big one at the old framing",
@@ -472,6 +467,12 @@ check("and the sweep turns back up at 12 px, where the patch reaches the neighbo
                                                       round(_by4[12]["median_px"], 4)))
 check("the same ordering holds at two samples per pixel, so it is not one renderer setting",
       {r["radius"]: r for r in _rad2}[8]["median_px"] < {r["radius"]: r for r in _rad2}[4]["median_px"])
+
+# the count is of the whole file, not of whatever range is being run: tests/parts.py runs each part
+# on its own, and a guard that counted the part would have to change the README seven times
+_full_script = os.path.join(_root, "tests", "test_camlab.py")
+_n_checks = sum(1 for _n in ast.walk(ast.parse(open(_full_script).read()))
+                if isinstance(_n, ast.Call) and getattr(_n.func, "id", None) == "check")
 
 check("the README states how many checks this file runs",
       ("%d checks" % _n_checks) in open(os.path.join(_root, "README.md")).read(), _n_checks)
@@ -589,7 +590,6 @@ for _r in bench.tilt_sweep(tilts_deg=(20, 50)):
 check("the README quotes the estimated-rate table",
       all(line in _text for line in
           bench.rs_estimate_markdown(bench.rs_estimate_sweep()).splitlines() if line.startswith("|")))
-
 # --- where the wide framing stops: the placement stage, not the distortion model
 _wf = bench.wide_small_board_sweep(scales=(0.25,), boards=((4, 3, 0.025),), k3s=(0.0,), n_views=6)
 check("0.25x pushes the frame corners to r/f 1.32, past the 0.89 the five-by-four board reaches",
@@ -599,3 +599,26 @@ check("and the calibration does not follow: at most one view of six is placed",
 check("so there is nothing to fit, which is a placement failure and not a model one",
       not _wf[0]["ok"] and _wf[0]["rms_px"] is None, _wf[0])
 
+# --- a finite exposure: the smear the renderer did not have --------------------------------
+_exp_committed = json.load(open(os.path.join(_root, "results", "calibration.json")))["exposure"]
+_exp_view = rd.tilt_views(tilt_deg=21, n=1, seed=7)[0]
+_instant = rd.render_exposed(bench.TRUE_K, bench.TRUE_DIST, _exp_view["R"], _exp_view["t"],
+                             bench.BOARD[0], bench.BOARD[1], bench.BOARD[2], bench.SIZE,
+                             exposure_s=0.0, omega_rad_s=1.0)
+_plain = rd.render(bench.TRUE_K, bench.TRUE_DIST, _exp_view["R"], _exp_view["t"],
+                   bench.BOARD[0], bench.BOARD[1], bench.BOARD[2], bench.SIZE)
+check("an exposure of zero is the global-shutter frame, bit for bit",
+      np.array_equal(_instant, _plain),
+      float(np.max(np.abs(_instant - _plain))))
+check("the detector loses the board as the exposure grows, and all of it at 10 ms",
+      [r["found_median"] for r in _exp_committed]
+      == sorted([r["found_median"] for r in _exp_committed], reverse=True)
+      and _exp_committed[-1]["found_median"] == 0.0,
+      [r["found_median"] for r in _exp_committed])
+check("a 2 ms exposure moves the corners it keeps by more than five times the renderer's floor",
+      _exp_committed[1]["shift_median_px"] > 5.0 * 0.085,
+      _exp_committed[1]["shift_median_px"])
+_exp_text = open(os.path.join(_root, "README.md")).read()
+check("the README quotes the exposure table, row for row",
+      bench.exposure_markdown(_exp_committed) in _exp_text,
+      bench.exposure_markdown(_exp_committed).splitlines()[:1])

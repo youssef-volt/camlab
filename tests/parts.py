@@ -32,6 +32,7 @@ PARTS = [
     "# the renderer's quantisation claim, with a spread behind it",   # 5
     "# a fifth distortion term the fit does not have",           # 6
     "# vignetting: the cosine-fourth law",                       # 7
+    "# --- a finite exposure: the smear the renderer did not have",  # 8
 ]
 
 def tail(part):

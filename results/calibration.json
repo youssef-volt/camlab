@@ -723,5 +723,51 @@
     0.07239304149516687
    ]
   }
+ ],
+ "exposure": [
+  {
+   "exposure_s": 0.0,
+   "predicted_px": 0.0,
+   "found_median": 54.0,
+   "found_min": 54.0,
+   "corners": 54,
+   "shift_median_px": null,
+   "shift_max_px": null,
+   "matched": 0,
+   "views": 4
+  },
+  {
+   "exposure_s": 0.002,
+   "predicted_px": 1.4000000000000001,
+   "found_median": 53.0,
+   "found_min": 52.0,
+   "corners": 54,
+   "shift_median_px": 0.7375626891122664,
+   "shift_max_px": 1.2939399076962077,
+   "matched": 212,
+   "views": 4
+  },
+  {
+   "exposure_s": 0.005,
+   "predicted_px": 3.5,
+   "found_median": 28.5,
+   "found_min": 21.0,
+   "corners": 54,
+   "shift_median_px": 1.7703684669045812,
+   "shift_max_px": 2.2483689967841225,
+   "matched": 108,
+   "views": 4
+  },
+  {
+   "exposure_s": 0.01,
+   "predicted_px": 7.0,
+   "found_median": 0.0,
+   "found_min": 0.0,
+   "corners": 54,
+   "shift_median_px": null,
+   "shift_max_px": null,
+   "matched": 0,
+   "views": 4
+  }
  ]
 }

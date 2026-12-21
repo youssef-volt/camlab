@@ -878,6 +878,71 @@ def ca_sweep(ca_fracs=(0.0, 0.0005, 0.001, 0.002, 0.004), n_views=6, seed=7, noi
     return rows
 
 
+def exposure_sweep(exposures=(0.0, 0.002, 0.005, 0.010), n_views=4, seed=7, noise=0.005,
+                   omega=1.0, samples=4):
+    """What a finite exposure does to the corners, at a pan a hand can make.
+
+    The Limits say the renderer has no exposure time. A camera collects light while the shutter is
+    open, so a pan smears the board by ``f * omega * exposure`` pixels, and this measures what that
+    costs: how many of the board's 54 corners the detector still finds, and - where it finds them in
+    both frames - how far each one moved against the same view rendered instantaneously. The second
+    number is a paired one, so the renderer's own quantisation and the noise cancel.
+
+    The pan is 1 rad/s, which is a slow sweep of the hand and the same motion the rolling-shutter
+    section uses, so the two sections are about the same movement seen two ways: one smears the frame
+    in time, the other shears it row by row.
+    """
+    nx, ny, _ = BOARD
+    corners = nx * ny
+    rows = []
+    for exp in exposures:
+        found, shifts = [], []
+        for k, v in enumerate(rd.tilt_views(tilt_deg=21, n=n_views, seed=seed)):
+            img = rd.render_exposed(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                                    exposure_s=exp, omega_rad_s=omega, samples=samples,
+                                    supersample=2)
+            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+            pts = dt.find_corners(img)
+            found.append(len(pts))
+            if exp <= 0.0:
+                continue
+            base = rd.render_exposed(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                                     supersample=2)
+            base = rd.add_noise(base, noise, seed=seed * 1000 + k)
+            pb = dt.find_corners(base)
+            # pair by nearest neighbour and not by index: a blurred frame can lose a corner and a
+            # list that shifted by one would read as a seventy-pixel move. Pairs beyond 10 px are
+            # not the same corner and are dropped rather than reported.
+            for p in pts:
+                d = [float(np.hypot(p[0] - q[0], p[1] - q[1])) for q in pb]
+                if d and min(d) <= 10.0:
+                    shifts.append(min(d))
+        rows.append({"exposure_s": exp,
+                     "predicted_px": float(TRUE_K[0, 0] * omega * exp),
+                     "found_median": float(np.median(found)) if found else 0.0,
+                     "found_min": float(np.min(found)) if found else 0.0,
+                     "corners": corners,
+                     "shift_median_px": float(np.median(shifts)) if shifts else None,
+                     "shift_max_px": float(np.max(shifts)) if shifts else None,
+                     "matched": len(shifts),
+                     "views": len(found)})
+    return rows
+
+
+def exposure_markdown(rows) -> str:
+    out = ["<!-- exposure:start -->",
+           "| exposure | smear, predicted | corners found | corner shift, median | shift, worst |",
+           "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        shift = "-" if r["shift_median_px"] is None else "%.3f px" % r["shift_median_px"]
+        worst = "-" if r["shift_max_px"] is None else "%.3f px" % r["shift_max_px"]
+        out.append("| %.1f ms | %.1f px | %d of %d | %s | %s |" % (
+            1000.0 * r["exposure_s"], r["predicted_px"], int(r["found_median"]), r["corners"],
+            shift, worst))
+    out.append("<!-- exposure:end -->")
+    return "\n".join(out)
+
+
 def vignette_sweep(rolloffs=(0.0, 0.2, 0.5), n_views=6, seed=7, noise=0.005):
     """What a lens's own fall-off costs a corner's position, against how far off axis it is.
 

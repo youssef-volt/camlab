@@ -579,8 +579,11 @@ window has.
   frame. Shot noise - the square root of what a pixel counts, so larger on the bright square and
   smaller as the light falls - is a switch now (`add_shot_noise`, the section above), and at the same
   mean sigma it moves the corner error by at most 0.013 px on this board, at a quarter exposure where
-  the two models disagree most. It is still a renderer: no read-out chain, no black level, no
-  exposure time. Rolling shutter is now a switch
+  the two models disagree most. Exposure time is modelled now (`render_exposed`, the section below the
+  rolling shutter) and it is the most expensive of the missing sensor properties by a wide margin: at
+  a 1 rad/s pan a 2 ms exposure moves the corners it keeps by 0.74 px against a 0.085 px floor, and by
+  10 ms - a 7 px smear - the detector finds none of the 54. It is still a renderer: no read-out chain
+  and no black level. Rolling shutter is now a switch
   rather than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s
   pan shears the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error
   from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction is in the pipeline the tables come from, but the section above measures
@@ -681,6 +684,39 @@ So the Limits' open question is closed in the direction it can be closed. r/f 1.
 here, and not because the four-term model runs out: the board that would reach it cannot be placed in
 the frame that makes it wide. Closing it needs a lens whose field holds a board big enough to place,
 which is a renderer this bench does not have.
+
+## What a finite exposure does, which is not the same thing
+
+The Limits say the renderer has no exposure time. A camera collects light while the shutter is open,
+so a pan smears the board along the motion by `f * omega * exposure` pixels. `render_exposed` renders
+that integral - the mean of four instantaneous frames across the open window, a box filter, each
+through the pose of its own instant - and `bench --only exposure` measures what it costs, at the same
+1 rad/s pan the rolling-shutter section uses, so the two sections are one movement seen two ways: the
+readout shears the frame row by row, the exposure smears every row at once.
+
+<!-- exposure:start -->
+| exposure | smear, predicted | corners found | corner shift, median | shift, worst |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0 ms | 0.0 px | 54 of 54 | - | - |
+| 2.0 ms | 1.4 px | 53 of 54 | 0.738 px | 1.294 px |
+| 5.0 ms | 3.5 px | 28 of 54 | 1.770 px | 2.248 px |
+| 10.0 ms | 7.0 px | 0 of 54 | - | - |
+<!-- exposure:end -->
+
+This is not the vignetting result with a different name. Vignetting darkened the corner and moved it
+by under a hundredth of a pixel, because the locator is intensity-scale invariant. A smear of a
+pixel and a half is not a scale: it moves the corners it keeps by 0.74 px on the median, nine times
+the 0.085 px the renderer and the detector cost at this setting, and it starts losing them - 53 of
+54 at 2 ms, 28 of 54 at 5 ms, none at all at 10 ms, where the smear is the width of the square's own
+image and the gradient the detector looks for is gone. So a hand pan slow enough to look like a
+still frame - 1 rad/s, about 57 degrees a second - puts a 10 ms exposure past the point where this
+pipeline sees the board. The smear is a length and the answer is a length: the pipeline survives
+roughly a pixel of it and nothing more.
+
+That is a statement about this detector and this board, not a shutter-speed rule for a real camera: a
+detector with a coarser smoothing kernel, or a board with larger squares, would survive more. What
+transfers is the shape - the failure arrives over a factor of five in exposure, not gradually, and it
+arrives as lost corners before it arrives as wrong ones.
 
 ## What a rolling shutter does to the frame
 
@@ -800,7 +836,8 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  106 checks, no pytest (about four minutes in one run)
-tests/parts.py        the same checks in seven parts, each inside one command window
+tests/test_camlab.py  110 checks, no pytest (about four minutes in one run)
+tests/parts.py        the same checks in eight parts, each inside one command window (part 7 is the
+                      long one at about 110 s: the radius and wide-framing sweeps)
 tools/make_figures.py every figure, rebuilt from results/
 ```
