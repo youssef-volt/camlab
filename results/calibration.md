@@ -50,8 +50,8 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment short of corners | assignment residual over |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 20 deg | 16 | 16 | 7 | 0 | 0 | 0 | 0 | 0 |
-| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 0 | 0 |
-| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 0 | 0 |
+| 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 2 | 7 |
+| 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 1 | 4 |
 
 | true k3 | views used | rms reprojection | focal error | principal point error |
 | ---: | ---: | ---: | ---: | ---: |
