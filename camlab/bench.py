@@ -92,6 +92,58 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
     return result
 
 
+def symmetry_radius_sweep(radii=(2, 3, 4, 6, 8), n_views=4, noise=0.0, supersample=4,
+                          seed=0, board=BOARD, size=SIZE):
+    """What the symmetry locator's patch radius is worth, which is an assumption nobody swept.
+
+    The pipeline refines every labelled corner with ``detect.refine_symmetry``, and that function
+    takes a patch of radius 4 pixels - a number chosen rather than measured. The radius sets the
+    trade: too small and the half-turn comparison sees only the middle of the X, where the two arms
+    are close and the difference is flat; too large and the patch reaches into the neighbouring
+    corners, where a half turn does not map the board onto itself at all.
+
+    Each view is rendered once and every radius is measured on the same image and the same detected
+    lattice, so the sweep is about the radius and nothing else.
+    """
+    nx, ny, square = board
+    truth_all = rd.board_corners(nx, ny, square)
+    views = rd.default_views(n=n_views, seed=seed + 7)
+    errs = {r: [] for r in radii}
+    for v in views:
+        img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, square, size,
+                        supersample=supersample)
+        if noise > 0.0:
+            img = rd.add_noise(img, noise, seed=seed)
+        pts = dt.find_corners(img)
+        grid, mask = dt.lattice(pts, nx, ny)
+        if grid is None:
+            continue
+        grid, mask, _ = dt.assign_by_homography(pts, grid, mask)
+        if grid is None:
+            continue
+        truth_px, _ = pinhole.project(truth_all, TRUE_K, TRUE_DIST, v["R"], v["t"])
+        flat = mask.reshape(-1)
+        for r in radii:
+            ref = np.array([dt.refine_symmetry(img, p[0], p[1], radius=r)
+                            for p in grid.reshape(-1, 2)])
+            ref = np.where(np.isfinite(ref), ref, 0.0)
+            got = ref[flat]
+            d = np.linalg.norm(got[:, None, :] - truth_px[None, :, :], axis=2).min(axis=1)
+            errs[r].append(float(np.median(d)))
+    return [{"radius": r, "views": len(errs[r]),
+             "median_px": float(np.median(errs[r])) if errs[r] else None} for r in radii]
+
+
+def symmetry_radius_markdown(rows) -> str:
+    import textwrap
+    out = ["| patch radius | views | median corner error |", "| ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %d px | %d | %s |" % (
+            r["radius"], r["views"],
+            "%.4f px" % r["median_px"] if r["median_px"] is not None else "-"))
+    return "\n".join(out)
+
+
 def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOARD, **kw):
     """Calibrate one synthetic setup and score it against the truth.
 

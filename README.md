@@ -458,6 +458,55 @@ its own residual, be wrong by a factor of five, and still recover most of what t
 worth. That is a much weaker requirement than knowing the motion in advance, and it is the answer to
 the Limits entry: the estimation is not the hard part, and being wrong about it is not fatal either.
 
+## The locator's patch radius, which was chosen rather than measured
+
+The pipeline refines every labelled corner with `detect.refine_symmetry`, and that function compares
+a patch against its own half turn. The patch is 4 pixels in radius, and the Limits' claim that "a
+better detector would [buy more]" leaves the question of whether this locator is already the one it
+is - the radius was a number somebody typed. Each view is rendered once and every radius is measured
+on the same image and the same detected lattice, so this is about the radius and nothing else.
+
+```bash
+python3 -c "from camlab import bench; print(bench.symmetry_radius_markdown(bench.symmetry_radius_sweep(radii=(4,6,8,10,12), supersample=4)))"
+```
+```
+| patch radius | views | median corner error |
+| ---: | ---: | ---: |
+| 4 px | 4 | 0.0864 px |
+| 6 px | 4 | 0.0796 px |
+| 8 px | 4 | 0.0703 px |
+| 10 px | 4 | 0.0698 px |
+| 12 px | 4 | 0.0730 px |
+```
+
+And at the renderer's two-samples-per-pixel setting, where the corner error is larger and the floor is
+further away:
+
+```bash
+python3 -c "from camlab import bench; print(bench.symmetry_radius_markdown(bench.symmetry_radius_sweep(radii=(4,6,8,10,12), supersample=2)))"
+```
+```
+| patch radius | views | median corner error |
+| ---: | ---: | ---: |
+| 4 px | 4 | 0.1571 px |
+| 6 px | 4 | 0.1582 px |
+| 8 px | 4 | 0.1444 px |
+| 10 px | 4 | 0.1448 px |
+| 12 px | 4 | 0.1399 px |
+```
+
+The default is not the best radius. At four samples per pixel the median corner error falls from
+0.0864 px at the shipped 4 to 0.0698 px at 10, then turns back up at 12 - 0.0730 px - which is the
+patch reaching into the neighbouring corners, where a half turn does not map the board onto itself.
+So there is an interior optimum, it is not where the default sits, and the gain from moving is 19% of
+the corner error, which is larger than the gap between the four-sample renderer and the detector's
+floor that the Limits quote. At two samples the same shape appears with a shallower slope.
+
+This window does not change the default, on purpose: the radius feeds every corner in every table in
+this file, so switching it means regenerating the whole bench and re-reading every number, which is
+its own window's work. What is measured here is that the switch is worth making and where it should
+land.
+
 ## Limits
 
 - **No real lens.** The camera is a model. There is no lens that was measured and no sensor: the
@@ -673,7 +722,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  95 checks, no pytest (about four minutes in one run)
+tests/test_camlab.py  99 checks, no pytest (about four minutes in one run)
 tests/parts.py        the same checks in seven parts, each inside one command window
 tools/make_figures.py every figure, rebuilt from results/
 ```

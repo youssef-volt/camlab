@@ -449,6 +449,22 @@ check("k3 costs more at the wider framing, and is still under a hundredth of a p
 check("the README quotes the small-board table",
       all(line in _text for line in bench.wide_small_board_markdown(_wsb).splitlines()))
 
+# --- the locator's patch radius: an assumption nobody swept -----------------------------------
+_rad4 = bench.symmetry_radius_sweep(radii=(4, 8, 10, 12), supersample=4)
+_rad2 = bench.symmetry_radius_sweep(radii=(4, 8), supersample=2)
+_by4 = {r["radius"]: r for r in _rad4}
+check("the shipped radius of 4 is not the best of the ones swept",
+      _by4[8]["median_px"] < _by4[4]["median_px"] - 0.005,
+      (round(_by4[4]["median_px"], 4), round(_by4[8]["median_px"], 4)))
+check("the gain is at least a tenth of the corner error, which is more than the renderer's own floor moves",
+      (_by4[4]["median_px"] - _by4[10]["median_px"]) / _by4[4]["median_px"] > 0.10,
+      round((_by4[4]["median_px"] - _by4[10]["median_px"]) / _by4[4]["median_px"], 3))
+check("and the sweep turns back up at 12 px, where the patch reaches the neighbouring corners",
+      _by4[12]["median_px"] > _by4[10]["median_px"], (round(_by4[10]["median_px"], 4),
+                                                      round(_by4[12]["median_px"], 4)))
+check("the same ordering holds at two samples per pixel, so it is not one renderer setting",
+      {r["radius"]: r for r in _rad2}[8]["median_px"] < {r["radius"]: r for r in _rad2}[4]["median_px"])
+
 check("the README states how many checks this file runs",
       ("%d checks" % _n_checks) in open(os.path.join(_root, "README.md")).read(), _n_checks)
 _flat = " ".join(_readme_wide.split())
