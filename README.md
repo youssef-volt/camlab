@@ -11,6 +11,10 @@ Calibrate a camera from checkerboard views, then score the answer against the ca
 rendered with. Every number here is measured against a known ground truth, not against a claim.
 
 <p align="center">
+  <a href="docs/index.html"><b>Demo page</b></a>
+</p>
+
+<p align="center">
   <img src="docs/overview.svg" alt="a square grid as the lens draws it in orange with the pinhole version dashed behind it, the barrel bow visible at the edges, beside the measured focal error, reprojection rms and the k2 spread" width="880">
 </p>
 
@@ -724,6 +728,9 @@ python3 -m camlab detect --view 3
 
 # 4. every figure in this README, from results/ and one render
 python3 tools/make_figures.py
+
+# 4b. rebuild the demo page from the same commands this README quotes
+python3 tools/make_page.py
 
 # 5. tests, no pytest needed
 python3 tests/test_camlab.py
