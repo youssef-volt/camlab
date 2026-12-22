@@ -248,6 +248,25 @@ def add_shot_noise(img, full_well_e=20000.0, read_sigma=0.0, seed=0):
                    + rng.normal(0.0, read_sigma, i.shape), 0.0, 1.0)
 
 
+def add_fixed_pattern(img, gain_sigma=0.0, offset_sigma=0.0, seed=0):
+    """Per-pixel gain and offset: the noise a sensor has that no amount of frames removes.
+
+    Every other noise in this file is drawn fresh for each frame, so averaging frames takes it down
+    as the root of their number. A real sensor's pixels do not each have the same gain and the same
+    dark level, and that pattern is the same in every frame the camera ever takes - which is why it
+    survives averaging, and why the cure is a flat field rather than more light. ``gain_sigma`` is the
+    standard deviation of the multiplicative part about unity and ``offset_sigma`` the standard
+    deviation of the additive one, both as a fraction of full scale.
+
+    The pattern is drawn from ``seed`` alone, so passing the same seed for every view of one camera is
+    the honest model: the same pixels are wrong in the same way in every frame.
+    """
+    rng = np.random.default_rng(seed)
+    gain = 1.0 + rng.normal(0.0, gain_sigma, img.shape)
+    offset = rng.normal(0.0, offset_sigma, img.shape)
+    return np.clip(img * gain + offset, 0.0, 1.0)
+
+
 def tilt_views(tilt_deg=21.0, nx=9, ny=6, square_m=0.025, n=8, seed=7, distance=0.45):
     """A ring of poses at a chosen tilt, for measuring where the lattice stops working.
 

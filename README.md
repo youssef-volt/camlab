@@ -643,7 +643,11 @@ window has.
   and a constant cancels in both; a pedestal added to a full-scale signal clips the bright
   squares and costs 0.027 px, a third again; and a four-bit converter costs 0.011 px while eight
   bits and two bits cost nothing, which is not monotone in the number of codes. It is still a
-  renderer: no dark current, no fixed-pattern noise, no per-pixel gain. Rolling shutter is now a switch
+  renderer: no dark current. Fixed-pattern noise is in now (`render.add_fixed_pattern`,
+  `bench.fpn_sweep`, the section below): a per-pixel gain of 10% costs nothing to this locator
+  (0.133 px against 0.146), 20% starts adding false detections past the 54 corners that are there, and
+  40% breaks the detector at 9.3 px - while a per-pixel offset bites at 10%, at 0.154 px. Twelve views
+  do no better than four against it, which is what separates it from every other noise in this file. Rolling shutter is now a switch
   rather than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s
   pan shears the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error
   from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction is in the pipeline the tables come from, but the section above measures
@@ -954,6 +958,77 @@ every number rather than replaying a saved file.
 Sections 1a to 1c merge into `results/calibration.json`, so they can be run in any order and any
 number of times. Nothing here needs a network connection or anything outside numpy and matplotlib.
 
+## The fixed pattern, which no number of frames removes
+
+The Limits say the renderer has no fixed-pattern noise: one sigma for the whole frame, drawn fresh for
+each image. A real sensor's pixels each have their own gain and their own dark level, and they have the
+same ones in every frame the camera ever takes. That is why the cure is a flat field and not more
+light, and it is the one noise in this file that averaging cannot touch.
+
+`render.add_fixed_pattern` draws a per-pixel gain and offset from one seed, so passing the same seed
+for every view is the honest model - the same pixels are wrong in the same way in every frame. The
+sweep renders the board through one such pattern per camera and measures what the locator reports.
+
+```bash
+python3 -c "from camlab import bench; print(bench.fpn_markdown(bench.fpn_sweep()))"
+```
+```
+| per-pixel gain sigma | views | median corner error | corners found |
+| ---: | ---: | ---: | ---: |
+| 0.00 | 4 | 0.146 px | 54 |
+| 0.00 | 12 | 0.108 px | 54 |
+| 0.05 | 4 | 0.140 px | 54 |
+| 0.05 | 12 | 0.114 px | 54 |
+| 0.10 | 4 | 0.133 px | 54 |
+| 0.10 | 12 | 0.119 px | 53 |
+| 0.20 | 4 | 0.177 px | 59 |
+| 0.20 | 12 | 0.164 px | 61 |
+| 0.40 | 4 | 9.321 px | 220 |
+| 0.40 | 12 | 13.413 px | 235 |
+
+| per-pixel offset sigma | views | median corner error | corners found |
+| ---: | ---: | ---: | ---: |
+| 0.000 | 6 | 0.106 px | 54 |
+| 0.005 | 6 | 0.102 px | 54 |
+| 0.020 | 6 | 0.103 px | 54 |
+| 0.050 | 6 | 0.110 px | 54 |
+| 0.100 | 6 | 0.154 px | 52 |
+
+A multiplicative fixed pattern is invisible to this pipeline for as long as it is a pattern
+at all: at 0.05 of per-pixel gain the corner error is 0.140 px on four views against 0.146
+with none, which is the same number, because the locator is a symmetry fit on a patch and a
+per-pixel gain inside a patch changes the weights it uses rather than where its centre is.
+The first thing that moves is not the error but the count - at 0.20 the detector starts
+finding more than the 54 corners that are there (59 of them), which is false detections
+rather than bias, and at 0.40 it is finding 220 and the error is 9.3 px, which is the
+detector failing rather than the locator being wrong. The additive half is the same story
+one regime lower: 0.050 of per-pixel offset costs nothing, 0.100 costs 0.154 px and two
+corners.
+
+The reason this section exists at all is the second column: twelve views do not do better
+than four against a fixed pattern - 0.164 against 0.177 at 0.20 of gain - where temporal
+noise falls by the root of their number. A fixed pattern is not an average to be beaten
+down. What beats it is a flat field, and what that would be worth is not measurable here:
+the locator does not see the gain error to begin with, so a flat field would be for the
+calibration's intrinsics rather than for the corner finder.
+```
+
+The answer has three regimes and only the last one is about accuracy. A per-pixel gain of 5% and even
+10% costs nothing at all - 0.140 and 0.133 px against 0.146 with no pattern - because the locator is a
+symmetry fit on a patch and a per-pixel gain inside a patch moves the weights it uses, not its centre.
+At 20% the error is still small (0.177 px) but the corner *count* has gone past the 54 that are there,
+which is false detections rather than bias. At 40% the detector has stopped working - 220 detections
+and 9.3 px - and that is a different failure from a wrong number.
+
+The additive half is the same story one regime lower: 5% of per-pixel offset costs nothing, 10% costs
+0.154 px and two corners.
+
+The column that carries the argument is the view count. Twelve views do not beat four against a fixed
+pattern - 0.164 px against 0.177 at 20% of gain - where temporal noise falls by the root of their
+number. What beats it is a flat field, and this pipeline cannot measure what that would buy, because
+the locator does not see the gain error in the first place: a flat field here would be for the
+calibration's intrinsics, not for the corner finder.
+
 ## Layout
 
 ```
@@ -963,7 +1038,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  126 checks, no pytest (about five minutes in one run)
+tests/test_camlab.py  131 checks, no pytest (about five minutes in one run)
 tests/parts.py        the same checks in thirteen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the

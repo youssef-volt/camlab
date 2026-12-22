@@ -129,6 +129,8 @@ def cmd_bench(args):
         rep["render"] = bench.render_sweep()
     if not args.only or "readout" in args.only:
         rep["readout"] = bench.readout_sweep()
+    if not args.only or "fpn" in args.only:
+        rep["fpn"] = bench.fpn_sweep()
     if not args.only or "tilt" in args.only:
         rep["tilt"] = bench.tilt_sweep()
     if not args.only or "tiltfail" in args.only:
@@ -199,7 +201,7 @@ def main():
 
     b = sub.add_parser("bench", help="every table in the README, into results/")
     b.add_argument("--out", default="results")
-    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout"])
+    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout", "fpn"])
     b.add_argument("--seeds", type=int, default=3, help="seeds per row, starting at 0")
     b.add_argument("--views", type=int, default=8, help="views per calibration in the sweeps")
     b.set_defaults(func=cmd_bench)

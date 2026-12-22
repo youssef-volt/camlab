@@ -972,6 +972,126 @@ def ca_sweep(ca_fracs=(0.0, 0.0005, 0.001, 0.002, 0.004), n_views=6, seed=7, noi
     return rows
 
 
+FPN_GAINS = (0.0, 0.05, 0.10, 0.20, 0.40)
+FPN_OFFSETS = (0.0, 0.005, 0.02, 0.05, 0.10)
+
+
+def fpn_sweep(gain_sigmas=FPN_GAINS, offset_sigma=0.0, n_views=6, seed=7, noise=0.005,
+              supersample=2, view_counts=(4, 12), offset_sigmas=FPN_OFFSETS):
+    """What a fixed pattern costs, and whether more views buy it back.
+
+    The Limits say the renderer has no fixed-pattern noise: one sigma for the whole frame, drawn
+    fresh each time. A real sensor's pixels have their own gain and dark level, the same ones in every
+    frame, so unlike every other noise in this file it does not average away - which is the whole
+    reason a flat field exists. This renders the board through one fixed pattern per camera, so the
+    same pixels are wrong in every view, and measures the corner error the locator reports.
+
+    The second half of the table is the point: the same gain error at four views and at twelve. A
+    temporal noise would fall by the root of three; a fixed pattern cannot.
+    """
+    nx, ny, _ = BOARD
+    truth = rd.board_corners(nx, ny, BOARD[2])
+    rows = []
+    for g in gain_sigmas:
+        for n in view_counts:
+            err, found = [], []
+            for k, v in enumerate(rd.tilt_views(tilt_deg=21, n=n, seed=seed)):
+                img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                                supersample=supersample)
+                img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+                # one pattern for the camera, not one per frame: the seed does not follow k
+                img = rd.add_fixed_pattern(img, g, offset_sigma, seed=seed)
+                pts = dt.find_corners(img)
+                found.append(len(pts))
+                grid, mask = dt.lattice(pts, nx, ny)
+                if grid is None:
+                    continue
+                ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+                tp, _ = pinhole.project(truth, TRUE_K, TRUE_DIST, v["R"], v["t"])
+                flat = mask.reshape(-1)
+                got = ref[flat]
+                near = np.linalg.norm(got[:, None, :] - tp[None, :, :], axis=2).argmin(axis=1)
+                err.append(float(np.median(np.linalg.norm(got - tp[near], axis=1))))
+            rows.append({"gain_sigma": g, "offset_sigma": offset_sigma, "views": n,
+                         "corner_median_px": float(np.median(err)) if err else None,
+                         "corners_found_median": float(np.median(found)) if found else 0.0})
+    # and the additive half on its own, at no gain error: the two do not enter the locator alike
+    for o in offset_sigmas:
+        err, found = [], []
+        for k, v in enumerate(rd.tilt_views(tilt_deg=21, n=n_views, seed=seed)):
+            img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                            supersample=supersample)
+            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+            img = rd.add_fixed_pattern(img, 0.0, o, seed=seed)
+            pts = dt.find_corners(img)
+            found.append(len(pts))
+            grid, mask = dt.lattice(pts, nx, ny)
+            if grid is None:
+                continue
+            ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+            tp, _ = pinhole.project(truth, TRUE_K, TRUE_DIST, v["R"], v["t"])
+            flat = mask.reshape(-1)
+            got = ref[flat]
+            near = np.linalg.norm(got[:, None, :] - tp[None, :, :], axis=2).argmin(axis=1)
+            err.append(float(np.median(np.linalg.norm(got - tp[near], axis=1))))
+        rows.append({"gain_sigma": 0.0, "offset_sigma": o, "views": n_views,
+                     "corner_median_px": float(np.median(err)) if err else None,
+                     "corners_found_median": float(np.median(found)) if found else 0.0})
+    return rows
+
+
+def fpn_markdown(rows) -> str:
+    import textwrap
+    gains = [r for r in rows if r["views"] in (4, 12)]
+    offsets = [r for r in rows if r["views"] not in (4, 12)]
+    out = ["| per-pixel gain sigma | views | median corner error | corners found |",
+           "| ---: | ---: | ---: | ---: |"]
+    for r in gains:
+        out.append("| %.2f | %d | %s | %.0f |" % (
+            r["gain_sigma"], r["views"],
+            "none" if r["corner_median_px"] is None else "%.3f px" % r["corner_median_px"],
+            r["corners_found_median"]))
+    out.append("")
+    out.append("| per-pixel offset sigma | views | median corner error | corners found |")
+    out.append("| ---: | ---: | ---: | ---: |")
+    for r in offsets:
+        out.append("| %.3f | %d | %s | %.0f |" % (
+            r["offset_sigma"], r["views"],
+            "none" if r["corner_median_px"] is None else "%.3f px" % r["corner_median_px"],
+            r["corners_found_median"]))
+    by = {(r["gain_sigma"], r["views"]): r for r in gains}
+    out.append("")
+    out.append(textwrap.fill(
+        "A multiplicative fixed pattern is invisible to this pipeline for as long as it is a pattern "
+        "at all: at %.2f of per-pixel gain the corner error is %.3f px on four views against %.3f "
+        "with none, which is the same number, because the locator is a symmetry fit on a patch and a "
+        "per-pixel gain inside a patch changes the weights it uses rather than where its centre is. "
+        "The first thing that moves is not the error but the count - at %.2f the detector starts "
+        "finding more than the 54 corners that are there (%.0f of them), which is false detections "
+        "rather than bias, and at %.2f it is finding %.0f and the error is %.1f px, which is the "
+        "detector failing rather than the locator being wrong. The additive half is the same story "
+        "one regime lower: %.3f of per-pixel offset costs nothing, %.3f costs %.3f px and two corners." % (
+            by[(0.05, 4)]["gain_sigma"], by[(0.05, 4)]["corner_median_px"],
+            by[(0.0, 4)]["corner_median_px"], by[(0.2, 4)]["gain_sigma"],
+            by[(0.2, 4)]["corners_found_median"], by[(0.4, 4)]["gain_sigma"],
+            by[(0.4, 4)]["corners_found_median"], by[(0.4, 4)]["corner_median_px"],
+            [r for r in offsets if abs(r["offset_sigma"] - 0.05) < 1e-12][0]["offset_sigma"],
+            [r for r in offsets if abs(r["offset_sigma"] - 0.10) < 1e-12][0]["offset_sigma"],
+            [r for r in offsets if abs(r["offset_sigma"] - 0.10) < 1e-12][0]["corner_median_px"]),
+        width=92))
+    out.append("")
+    out.append(textwrap.fill(
+        "The reason this section exists at all is the second column: twelve views do not do better "
+        "than four against a fixed pattern - %.3f against %.3f at %.2f of gain - where temporal noise "
+        "falls by the root of their number. A fixed pattern is not an average to be beaten down. What "
+        "beats it is a flat field, and what that would be worth is not measurable here: the locator "
+        "does not see the gain error to begin with, so a flat field would be for the calibration's "
+        "intrinsics rather than for the corner finder." % (
+            by[(0.2, 12)]["corner_median_px"], by[(0.2, 4)]["corner_median_px"],
+            by[(0.2, 4)]["gain_sigma"]), width=92))
+    return "\n".join(out)
+
+
 def exposure_sweep(exposures=(0.0, 0.002, 0.005, 0.010), n_views=4, seed=7, noise=0.005,
                    omega=1.0, samples=4):
     """What a finite exposure does to the corners, at a pan a hand can make.

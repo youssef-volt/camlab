@@ -716,6 +716,30 @@ check("the README quotes the read-out table, row for row",
       bench.readout_markdown(_readout) in open(os.path.join(_root, "README.md")).read(),
       bench.readout_markdown(_readout).splitlines()[2:3])
 
+_fpn = bench.fpn_sweep()
+
+check("a per-pixel gain the locator can ignore: five and ten per cent cost less than a tenth of a pixel",
+      abs(_fpn[2]["corner_median_px"] - _fpn[0]["corner_median_px"]) < 0.03
+      and abs(_fpn[4]["corner_median_px"] - _fpn[0]["corner_median_px"]) < 0.03,
+      (_fpn[0]["corner_median_px"], _fpn[2]["corner_median_px"], _fpn[4]["corner_median_px"]))
+
+check("and the first thing that moves is the corner count, not the error: twenty per cent finds more "
+      "than the 54 corners that are there",
+      _fpn[6]["corners_found_median"] > 54.0 and _fpn[6]["corner_median_px"] < 0.5,
+      (_fpn[6]["corners_found_median"], _fpn[6]["corner_median_px"]))
+
+check("forty per cent is the detector failing, not a bias: hundreds of corners and pixels of error",
+      _fpn[8]["corners_found_median"] > 100.0 and _fpn[8]["corner_median_px"] > 1.0,
+      (_fpn[8]["corners_found_median"], _fpn[8]["corner_median_px"]))
+
+check("a fixed pattern is not beaten by more frames: twelve views do not halve what four report",
+      _fpn[7]["corner_median_px"] > 0.7 * _fpn[6]["corner_median_px"],
+      (_fpn[6]["corner_median_px"], _fpn[7]["corner_median_px"]))
+
+check("the README quotes the fixed-pattern tables",
+      all(line in open(os.path.join(_root, "README.md")).read()
+          for line in bench.fpn_markdown(_fpn).splitlines() if line.startswith("|")))
+
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own
 # summary, so the block stays out of the way when this file is being run as a part.
