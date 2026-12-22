@@ -919,27 +919,28 @@ The Limits end the sensor list with "it is still a renderer: no dark current". I
 (`render.add_dark_current`): the thermal carriers a pixel collects with no light on it, `rate *
 exposure` of full scale, uniform to within the sensor's own spread. The rate is derived from the level
 and the exposure, so a level here means a level whatever the exposure, and the spread is carried as a
-fraction of the level - the number a dark-current specification actually gives.
+fraction of the level - the number a dark-current specification actually gives. Everything below this
+paragraph is the command's own output rather than prose typed into this file, and the test compares it
+line for line, so the page and the README cannot drift apart again.
 
 ```bash
 python3 -c "from camlab import bench; print(bench.dark_markdown(bench.dark_sweep()))"
 ```
 ```
-| dark level | pixel spread 0% | pixel spread 10% | pixel spread 50% | corners found, no spread |
-| ---: | ---: | ---: | ---: | ---: |
-| 0% | 0.106 px | 0.106 px | 0.106 px | 54 |
-| 1% | 0.106 px | 0.105 px | 0.103 px | 54 |
-| 5% | 0.106 px | 0.103 px | 0.102 px | 54 |
-| 10% | 0.099 px | 0.106 px | 0.113 px | 54 |
-| 20% | 0.109 px | 0.116 px | 0.156 px | 54 |
+| dark level | pixel spread 0% | pixel spread 10% | pixel spread 50% | corners found, no spread | corners found, 50% spread |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0% | 0.106 px | 0.106 px | 0.106 px | 54 | 54 |
+| 1% | 0.106 px | 0.105 px | 0.103 px | 54 | 54 |
+| 5% | 0.106 px | 0.103 px | 0.102 px | 54 | 54 |
+| 10% | 0.099 px | 0.106 px | 0.113 px | 54 | 54 |
+| 20% | 0.109 px | 0.116 px | 0.156 px | 54 | 55 |
 
 A dark current is a pedestal before it is anything else, and this pipeline is blind to
 pedestals: uniform, the corner error is 0.106 px with no dark at all and 0.109 at 20% of
 full scale, which is the same number - every stage here is a difference or a derivative, so
 a constant cancels. The spread is the half that could survive, because it is the same
 pattern in every frame and no number of frames removes it, and at 50% of the level the 20%
-row costs 0.156 px while still finding 54 corners: a corner error that grows is not a corner
-that is missed. That is the fixed-pattern
+row costs 0.156 px and finds 55 corners where the board has 54. That is the fixed-pattern
 section's ten per cent offset sigma reached by another road, and it is the only part of a
 dark current a flat field would take out.
 ```

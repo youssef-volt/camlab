@@ -192,13 +192,13 @@ down. What beats it is a flat field, and what that would be worth is not measura
 the locator does not see the gain error to begin with, so a flat field would be for the
 calibration's intrinsics rather than for the corner finder.
 
-| dark level | pixel spread 0% | pixel spread 10% | pixel spread 50% | corners found, no spread |
-| ---: | ---: | ---: | ---: | ---: |
-| 0% | 0.106 px | 0.106 px | 0.106 px | 54 |
-| 1% | 0.106 px | 0.105 px | 0.103 px | 54 |
-| 5% | 0.106 px | 0.103 px | 0.102 px | 54 |
-| 10% | 0.099 px | 0.106 px | 0.113 px | 54 |
-| 20% | 0.109 px | 0.116 px | 0.156 px | 54 |
+| dark level | pixel spread 0% | pixel spread 10% | pixel spread 50% | corners found, no spread | corners found, 50% spread |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0% | 0.106 px | 0.106 px | 0.106 px | 54 | 54 |
+| 1% | 0.106 px | 0.105 px | 0.103 px | 54 | 54 |
+| 5% | 0.106 px | 0.103 px | 0.102 px | 54 | 54 |
+| 10% | 0.099 px | 0.106 px | 0.113 px | 54 | 54 |
+| 20% | 0.109 px | 0.116 px | 0.156 px | 54 | 55 |
 
 A dark current is a pedestal before it is anything else, and this pipeline is blind to
 pedestals: uniform, the corner error is 0.106 px with no dark at all and 0.109 at 20% of

@@ -768,10 +768,15 @@ _rows_dark = bench.dark_sweep(levels=(0.0, 0.20), spreads=(0.0,), n_views=2)
 check("a dark level with no spread moves the corner error by nothing at all",
       abs(_rows_dark[0]["corner_median_px"] - _rows_dark[1]["corner_median_px"]) < 0.02,
       [_r["corner_median_px"] for _r in _rows_dark])
-check("the README quotes the dark-current table",
+# every line, not only the table: this section's markdown carries a paragraph too, and a check that
+# compared only the `|` lines let the README's prose and the page's prose say different things about
+# the same run - the page said the widest spread finds 55 corners where the board has 54, the README
+# said 54, and both passed.
+_dark_md = bench.dark_markdown(bench.dark_sweep())
+check("the README quotes the dark-current section, prose and all",
       all(line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                     "README.md")).read()
-          for line in bench.dark_markdown(bench.dark_sweep()).splitlines() if line.startswith("|")))
+          for line in _dark_md.splitlines() if line.strip()))
 
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own

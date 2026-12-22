@@ -1097,18 +1097,24 @@ def dark_sweep(levels=DARK_LEVELS, spreads=DARK_SPREADS, exposure_s=0.02, n_view
 def dark_markdown(rows) -> str:
     import textwrap
     spreads = sorted({r["spread"] for r in rows})
+    widest_spread = spreads[-1]
+    # the corner count is printed beside every spread that has one, because the paragraph under the
+    # table quotes the count from the widest spread and a reader has to be able to find that number.
     out = ["| dark level | " + " | ".join("pixel spread %.0f%%" % (100.0 * s) for s in spreads)
-           + " | corners found, no spread |"]
-    out.append("| ---: | " + " | ".join("---:" for _ in spreads) + " | ---: |")
+           + " | corners found, no spread | corners found, %.0f%% spread |" % (100.0 * widest_spread)]
+    out.append("| ---: | " + " | ".join("---:" for _ in spreads) + " | ---: | ---: |")
     for level in sorted({r["level"] for r in rows}):
-        cells, found = [], 0.0
+        cells, found, found_widest = [], 0.0, 0.0
         for s in spreads:
             r = next(x for x in rows if x["level"] == level and x["spread"] == s)
             cells.append("none" if r["corner_median_px"] is None
                          else "%.3f px" % r["corner_median_px"])
             if s == spreads[0]:
                 found = r["corners_found_median"]
-        out.append("| %.0f%% | %s | %.0f |" % (100.0 * level, " | ".join(cells), found))
+            if s == widest_spread:
+                found_widest = r["corners_found_median"]
+        out.append("| %.0f%% | %s | %.0f | %.0f |"
+                   % (100.0 * level, " | ".join(cells), found, found_widest))
     out.append("")
     flat = [r for r in rows if r["spread"] == 0.0]
     spread = [r for r in rows if r["spread"] != 0.0]
