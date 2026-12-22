@@ -633,11 +633,16 @@ SECTION_KEYS = (
     ("seeds", ("render_seeds",)),
     ("rs", ("rs",)),
     ("rsfix", ("rs_fix", "rs_motion")),
+    ("fpn", ("fpn",)),
 )
 
 
 def _table_markdown(key, rep):
     """One section's table, as the lines that print it, or an empty list if the run has no such section."""
+    if key == "fpn":
+        if not rep.get("fpn"):
+            return []
+        return fpn_markdown(rep["fpn"]).splitlines() + [""]
     if key == "noise":
         if not rep.get("noise"):
             return []

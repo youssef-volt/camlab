@@ -153,3 +153,42 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 1.2x the true rate | 0.123 px | 1.6 px |
 <!-- rs_motion:end -->
 
+| per-pixel gain sigma | views | median corner error | corners found |
+| ---: | ---: | ---: | ---: |
+| 0.00 | 4 | 0.146 px | 54 |
+| 0.00 | 12 | 0.108 px | 54 |
+| 0.05 | 4 | 0.140 px | 54 |
+| 0.05 | 12 | 0.114 px | 54 |
+| 0.10 | 4 | 0.133 px | 54 |
+| 0.10 | 12 | 0.119 px | 53 |
+| 0.20 | 4 | 0.177 px | 59 |
+| 0.20 | 12 | 0.164 px | 61 |
+| 0.40 | 4 | 9.321 px | 220 |
+| 0.40 | 12 | 13.413 px | 235 |
+
+| per-pixel offset sigma | views | median corner error | corners found |
+| ---: | ---: | ---: | ---: |
+| 0.000 | 6 | 0.106 px | 54 |
+| 0.005 | 6 | 0.102 px | 54 |
+| 0.020 | 6 | 0.103 px | 54 |
+| 0.050 | 6 | 0.110 px | 54 |
+| 0.100 | 6 | 0.154 px | 52 |
+
+A multiplicative fixed pattern is invisible to this pipeline for as long as it is a pattern
+at all: at 0.05 of per-pixel gain the corner error is 0.140 px on four views against 0.146
+with none, which is the same number, because the locator is a symmetry fit on a patch and a
+per-pixel gain inside a patch changes the weights it uses rather than where its centre is.
+The first thing that moves is not the error but the count - at 0.20 the detector starts
+finding more than the 54 corners that are there (59 of them), which is false detections
+rather than bias, and at 0.40 it is finding 220 and the error is 9.3 px, which is the
+detector failing rather than the locator being wrong. The additive half is the same story
+one regime lower: 0.050 of per-pixel offset costs nothing, 0.100 costs 0.154 px and two
+corners.
+
+The reason this section exists at all is the second column: twelve views do not do better
+than four against a fixed pattern - 0.164 against 0.177 at 0.20 of gain - where temporal
+noise falls by the root of their number. A fixed pattern is not an average to be beaten
+down. What beats it is a flat field, and what that would be worth is not measurable here:
+the locator does not see the gain error to begin with, so a flat field would be for the
+calibration's intrinsics rather than for the corner finder.
+

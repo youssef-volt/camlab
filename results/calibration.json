@@ -1007,5 +1007,112 @@
    "corners_found_median": 55.0,
    "median_px": 0.07765958307936374
   }
+ ],
+ "fpn": [
+  {
+   "gain_sigma": 0.0,
+   "offset_sigma": 0.0,
+   "views": 4,
+   "corner_median_px": 0.1463192734698937,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.0,
+   "offset_sigma": 0.0,
+   "views": 12,
+   "corner_median_px": 0.10788794487653924,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.05,
+   "offset_sigma": 0.0,
+   "views": 4,
+   "corner_median_px": 0.1401913725800561,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.05,
+   "offset_sigma": 0.0,
+   "views": 12,
+   "corner_median_px": 0.1143603256004809,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.1,
+   "offset_sigma": 0.0,
+   "views": 4,
+   "corner_median_px": 0.13274062805357772,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.1,
+   "offset_sigma": 0.0,
+   "views": 12,
+   "corner_median_px": 0.11920266627029417,
+   "corners_found_median": 53.0
+  },
+  {
+   "gain_sigma": 0.2,
+   "offset_sigma": 0.0,
+   "views": 4,
+   "corner_median_px": 0.1774028601685954,
+   "corners_found_median": 59.0
+  },
+  {
+   "gain_sigma": 0.2,
+   "offset_sigma": 0.0,
+   "views": 12,
+   "corner_median_px": 0.16385243544416447,
+   "corners_found_median": 61.0
+  },
+  {
+   "gain_sigma": 0.4,
+   "offset_sigma": 0.0,
+   "views": 4,
+   "corner_median_px": 9.321100734992488,
+   "corners_found_median": 219.5
+  },
+  {
+   "gain_sigma": 0.4,
+   "offset_sigma": 0.0,
+   "views": 12,
+   "corner_median_px": 13.412917209739616,
+   "corners_found_median": 235.0
+  },
+  {
+   "gain_sigma": 0.0,
+   "offset_sigma": 0.0,
+   "views": 6,
+   "corner_median_px": 0.10564873069067543,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.0,
+   "offset_sigma": 0.005,
+   "views": 6,
+   "corner_median_px": 0.10185477500602307,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.0,
+   "offset_sigma": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10269679145927985,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.0,
+   "offset_sigma": 0.05,
+   "views": 6,
+   "corner_median_px": 0.1097230666389421,
+   "corners_found_median": 54.0
+  },
+  {
+   "gain_sigma": 0.0,
+   "offset_sigma": 0.1,
+   "views": 6,
+   "corner_median_px": 0.15407929743763743,
+   "corners_found_median": 52.0
+  }
  ]
 }
