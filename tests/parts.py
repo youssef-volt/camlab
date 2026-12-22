@@ -32,8 +32,12 @@ PARTS = [
     "# the renderer's quantisation claim, with a spread behind it",   # 5
     "# a fifth distortion term the fit does not have",           # 6
     "# vignetting: the cosine-fourth law",                       # 7
-    "# --- a finite exposure: the smear the renderer did not have",  # 8
-    "# --- where the detection margin ends, and why the fall-off does not spend it",  # 9
+    "# --- a wide lens, and what breaks first",                   # 8
+    "# --- the locator's patch radius: an assumption nobody swept",  # 9
+    "# the rate estimated from the images, instead of handed to the correction",  # 10
+    "# --- where the wide framing stops: the placement stage, not the distortion model",  # 11
+    "# --- a finite exposure: the smear the renderer did not have",  # 12
+    "# --- where the detection margin ends, and why the fall-off does not spend it",  # 13
 ]
 
 def tail(part):

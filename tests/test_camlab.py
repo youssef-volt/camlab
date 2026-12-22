@@ -453,6 +453,9 @@ check("the README quotes the small-board table",
       all(line in _text for line in bench.wide_small_board_markdown(_wsb).splitlines()))
 
 # --- the locator's patch radius: an assumption nobody swept -----------------------------------
+# this line opens a part, so the README handle the checks below use is opened here: a part may only
+# start where everything below it needs nothing but the check helper and the failure list
+_text_rad = open(os.path.join(_root, "README.md")).read()
 _rad4 = bench.symmetry_radius_sweep(radii=(4, 8, 10, 12), supersample=4)
 _rad2 = bench.symmetry_radius_sweep(radii=(4, 8), supersample=2)
 _by4 = {r["radius"]: r for r in _rad4}
@@ -476,13 +479,16 @@ _n_checks = sum(1 for _n in ast.walk(ast.parse(open(_full_script).read()))
 
 check("the README states how many checks this file runs",
       ("%d checks" % _n_checks) in open(os.path.join(_root, "README.md")).read(), _n_checks)
-_flat = " ".join(_readme_wide.split())
+_flat = " ".join(_text_rad.split())
 check("the README states what the wide framing does now, not only the table",
       "434.7 px" in _flat and "0.114" in _flat and "refuses" in _flat.lower())
 
+# each framing is measured once: the check used to call this five times, and each call is a
+# calibration of twelve views, which is most of what this part spent its window on
+_cond_10 = bench.framing_condition(1.0)
+_cond_06 = bench.framing_condition(0.6)
 check("the condition number of the intrinsics barely moves with the framing",
-      bench.framing_condition(1.0) < bench.framing_condition(0.6) < 2.0 * bench.framing_condition(1.0),
-      (bench.framing_condition(1.0), bench.framing_condition(0.6)))
+      _cond_10 < _cond_06 < 2.0 * _cond_10, (_cond_10, _cond_06))
 
 # a non-finite coordinate must not become a real pixel, and must not warn while becoming one
 import warnings

@@ -908,8 +908,10 @@ camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinemen
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
 tests/test_camlab.py  120 checks, no pytest (about five minutes in one run)
-tests/parts.py        the same checks in nine parts, each inside one command window (part 7 is the
-                      long one at about 110 s: the radius and wide-framing sweeps; part 9 re-runs the
-                      margin sweep, about 55 s)
+tests/parts.py        the same checks in thirteen parts, each inside one command window. A part
+                      that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
+                      radius, part 10 estimates the pan rate from the images, part 11 re-runs the
+                      tilt rows and the wide framing, part 13 re-runs the margin sweep. A range that
+                      does not fit one window is split again rather than run on trust
 tools/make_figures.py every figure, rebuilt from results/
 ```
