@@ -193,6 +193,36 @@ def vignetting_profile(K, size, natural=True, stop_rolloff=0.0):
             "centre_gain": float(out[height // 2, width // 2])}
 
 
+def read_out(img, bits=None, black=0.0, full_well=1.0, headroom=True):
+    """The read-out chain the renderer did not have: a black level, then a converter with `bits`.
+
+    A sensor adds a pedestal before the converter, and the converter has a fixed number of codes for
+    the range it covers. ``black`` is that pedestal as a fraction of full scale. ``bits`` is the
+    converter; None leaves the chain continuous, so the pedestal can be measured on its own.
+
+    ``headroom`` is how the exposure was set: with it the signal is scaled by ``1 - black`` before the
+    pedestal goes on, so the highlights stay inside the range, which is what a camera does. Without it
+    the pedestal is added to a signal that already reaches full scale and the bright squares clip.
+
+    What a pedestal costs is not the offset. Every stage of this pipeline is a difference or a
+    derivative - the locator minimises the half-turn difference over a patch, the detector works on
+    gradients - and a constant cancels in both. What it costs is range: the board's contrast is
+    spread over ``(1 - black)`` of the converter instead of all of it, so each code is worth more
+    signal than it was.
+    """
+    img = np.asarray(img, dtype=float)
+    if headroom and black:
+        # a camera is exposed so the pedestal still leaves the highlights inside the range. Without
+        # this the pedestal is added to a signal that already reaches full scale, and the top of every
+        # bright square saturates - which is a different fault, and the sweep measures it separately
+        img = img * (1.0 - float(black))
+    counts = np.clip(img + float(black), 0.0, float(full_well))
+    if bits is None:
+        return counts
+    levels = float(2 ** int(bits) - 1)
+    return np.round(counts / float(full_well) * levels) / levels * float(full_well)
+
+
 def add_noise(img, sigma=0.0, seed=0):
     """Gaussian read noise, the only noise this renderer has."""
     if sigma <= 0:

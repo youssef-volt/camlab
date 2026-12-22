@@ -637,8 +637,13 @@ window has.
   the two models disagree most. Exposure time is modelled now (`render_exposed`, the section below the
   rolling shutter) and it is the most expensive of the missing sensor properties by a wide margin: at
   a 1 rad/s pan a 2 ms exposure moves the corners it keeps by 0.74 px against a 0.085 px floor, and by
-  10 ms - a 7 px smear - the detector finds none of the 54. It is still a renderer: no read-out chain
-  and no black level. Rolling shutter is now a switch
+  10 ms - a 7 px smear - the detector finds none of the 54. A black level and a converter are modelled now (`render.read_out`, `bench --only readout`) and
+  priced at the end of this file: a pedestal the exposure leaves room for costs nothing at all -
+  0.079 px with it and 0.079 without - because every stage here is a difference or a derivative
+  and a constant cancels in both; a pedestal added to a full-scale signal clips the bright
+  squares and costs 0.027 px, a third again; and a four-bit converter costs 0.011 px while eight
+  bits and two bits cost nothing, which is not monotone in the number of codes. It is still a
+  renderer: no dark current, no fixed-pattern noise, no per-pixel gain. Rolling shutter is now a switch
   rather than an absence (`render_rolling`, `bench --only rs`): a 14.4 ms readout under a 1 rad/s
   pan shears the frame 4.09 px bottom to top against a predicted 3.77, takes the reprojection error
   from 0.097 to 0.513 px and the focal length 21.6 px out, and no correction is in the pipeline the tables come from, but the section above measures
@@ -851,6 +856,57 @@ shear is close to a projective distortion that each view's own pose absorbs; wha
 the focal length, which is why that column moves while the residual barely does. So the correction
 needs the direction of the sweep and a rate within about a fifth, not an accurate gyro.
 
+## The read-out chain, and which of its two faults is the one that costs
+
+The Limits say the renderer has no read-out chain and no black level. A sensor adds a pedestal before
+its converter, and the converter has a fixed number of codes for the range it covers, so
+`render.read_out` does both, and `bench --only readout` prices them one at a time on the same eight
+rendered views: every chain is measured on the same image, so the sweep is about the chain and
+nothing else.
+
+<!-- readout:start -->
+| read-out chain | codes across the board's contrast | corners found | median corner error |
+| --- | ---: | ---: | ---: |
+| continuous, no black | - | 54 | 0.079 px |
+| continuous, 0.25 black, exposed to fit | - | 54 | 0.079 px |
+| continuous, 0.25 black, highlights clipped | - | 54 | 0.106 px |
+| 12 bit, 0.25 black | 2580 | 54 | 0.079 px |
+| 8 bit, no black | 214 | 54 | 0.079 px |
+| 8 bit, 0.25 black | 161 | 54 | 0.080 px |
+| 4 bit, no black | 13 | 54 | 0.090 px |
+| 4 bit, 0.50 black | 6 | 54 | 0.082 px |
+| 2 bit, no black | 3 | 55 | 0.078 px |
+<!-- readout:end -->
+
+The pedestal on its own costs nothing, and not approximately: 0.079 px with it and 0.079 px without,
+because every stage of this pipeline is a difference or a derivative. The locator minimises the
+half-turn difference over a patch, and a constant cancels in that difference; the detector works on
+gradients, and a constant has none. So a black level the pipeline is handed is a black level the
+pipeline subtracts, whether or not anybody wrote the subtraction.
+
+What costs is the pedestal that is added to a signal already reaching full scale. Then the top of
+every bright square saturates, the corner is no longer the same shape on both sides of its own
+centre, and the error goes from 0.079 to 0.106 px - a third again, and more than every converter in the
+table costs together. A camera is exposed so that this does not happen; a bench that adds a pedestal
+without setting the exposure first is measuring clipping and calling it a black level.
+
+The converter is nearly free too, and not in an obvious way. At eight bits the code is 214 levels
+across the board's own contrast, a quarter of the read noise, and the error sits on the floor at
+0.079 px. At four bits it is 13 levels and the error is 0.090 px, eleven thousandths above the
+floor. At two bits it is back on the floor at 0.078 px. That is not monotone in the number of codes,
+and the reading that fits it is that quantisation does two things at once: it coarsens every sample,
+and it sharpens the edge the locator is looking for. At four bits the antialiased ramp across a
+corner is rounded to a handful of levels that are not symmetric about the corner's own centre, so the
+half-turn difference no longer cancels to zero. At two bits the ramp collapses to one step between
+two levels, and a single step is symmetric about its own middle. The coarse converter measures better
+than the middling one because it has stopped being a ramp.
+
+What is still missing is the rest of the chain, and it is not this: dark current, which is a pedestal
+that grows with exposure time and with temperature, fixed-pattern noise, which is a pedestal per pixel
+rather than per frame, and per-pixel gain. A pedestal that is the same everywhere is exactly the thing
+this sweep shows the pipeline cannot see; the ones that are not the same everywhere are the ones that
+would cost, and none of them is modelled here.
+
 ## Reproduce it
 
 ```bash
@@ -907,7 +963,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  120 checks, no pytest (about five minutes in one run)
+tests/test_camlab.py  126 checks, no pytest (about five minutes in one run)
 tests/parts.py        the same checks in thirteen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the

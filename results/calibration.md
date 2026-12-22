@@ -25,6 +25,18 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 4 | 54 | 0.085 px | 0.133 px | 0.184 px |
 | 8 | 54 | 0.076 px | 0.126 px | 0.162 px |
 
+| read-out chain | codes across the board's contrast | corners found | median corner error |
+| --- | ---: | ---: | ---: |
+| continuous, no black | - | 54 | 0.079 px |
+| continuous, 0.25 black, exposed to fit | - | 54 | 0.079 px |
+| continuous, 0.25 black, highlights clipped | - | 54 | 0.106 px |
+| 12 bit, 0.25 black | 2580 | 54 | 0.079 px |
+| 8 bit, no black | 214 | 54 | 0.079 px |
+| 8 bit, 0.25 black | 161 | 54 | 0.080 px |
+| 4 bit, no black | 13 | 54 | 0.090 px |
+| 4 bit, 0.50 black | 6 | 54 | 0.082 px |
+| 2 bit, no black | 3 | 55 | 0.078 px |
+
 | tilt from straight down | views labelled | corners found | corners used | corner error |
 | --- | --- | --- | --- | --- |
 | 20 deg | 16 of 16 | 54 of 54 | 54 | 0.114 px |

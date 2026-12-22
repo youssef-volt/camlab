@@ -680,6 +680,42 @@ check("a --only run prints the section it re-ran and no other table",
       "| supersamples |" in _only and "read noise" not in _only
       and "tilt from straight down" not in _only, _only.splitlines()[:3])
 
+# --- the read-out chain: a pedestal and a converter, priced against each other -------------------
+# a pedestal the exposure leaves room for must not move a corner at all: the locator minimises a
+# half-turn difference and a constant cancels in it. If that ever stops being exact, the sweep's
+# "costs nothing" row has become a coincidence rather than a reason.
+_v = rd.default_views(n=1, seed=7)[0]
+_small = rd.render(bench.TRUE_K, bench.TRUE_DIST, _v["R"], _v["t"], 9, 6, 0.025, (200, 150),
+                   supersample=2)
+_pts = dt.find_corners(_small)
+# the corner nearest the frame centre: the invariance does not need the lattice, only a corner
+_u0, _v0 = _pts[np.argmin(np.linalg.norm(_pts - np.array([100.0, 75.0]), axis=1))]
+_p0 = dt.refine_symmetry(_small, _u0, _v0)
+_p1 = dt.refine_symmetry(rd.read_out(_small, black=0.25, headroom=True), _u0, _v0)
+check("a pedestal the exposure leaves room for moves no corner at all",
+      abs(_p0[0] - _p1[0]) < 1e-9 and abs(_p0[1] - _p1[1]) < 1e-9, (_p0, _p1))
+
+_readout = json.load(open(os.path.join(_root, "results", "calibration.json")))["readout"]
+_by_label = {r["label"]: r for r in _readout}
+_floor = _by_label["continuous, no black"]["median_px"]
+check("the committed pedestal row is the same number as the chain without one",
+      abs(_by_label["continuous, 0.25 black, exposed to fit"]["median_px"] - _floor) < 1e-9, _floor)
+check("and the pedestal that clips the highlights is what costs, by more than any converter here",
+      _by_label["continuous, 0.25 black, highlights clipped"]["median_px"] - _floor > 0.02
+      and _by_label["continuous, 0.25 black, highlights clipped"]["median_px"] - _floor
+      > _by_label["4 bit, no black"]["median_px"] - _floor,
+      (_floor, _by_label["continuous, 0.25 black, highlights clipped"]["median_px"]))
+check("an eight-bit converter is inside a hundredth of a pixel of the continuous chain",
+      abs(_by_label["8 bit, no black"]["median_px"] - _floor) < 0.01,
+      _by_label["8 bit, no black"]["median_px"])
+check("a black level eats the codes the board's contrast spans, which is the column that predicts it",
+      _by_label["8 bit, 0.25 black"]["codes"] < 0.8 * _by_label["8 bit, no black"]["codes"]
+      and _by_label["2 bit, no black"]["codes"] < _by_label["4 bit, no black"]["codes"],
+      (_by_label["8 bit, 0.25 black"]["codes"], _by_label["8 bit, no black"]["codes"]))
+check("the README quotes the read-out table, row for row",
+      bench.readout_markdown(_readout) in open(os.path.join(_root, "README.md")).read(),
+      bench.readout_markdown(_readout).splitlines()[2:3])
+
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own
 # summary, so the block stays out of the way when this file is being run as a part.

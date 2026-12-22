@@ -619,6 +619,7 @@ SECTION_KEYS = (
     ("views", ("views",)),
     ("ridge", ("ridge",)),
     ("render", ("render",)),
+    ("readout", ("readout",)),
     ("tilt", ("tilt",)),
     ("tiltfail", ("tilt_fail",)),
     ("ca", ("ca",)),
@@ -683,6 +684,8 @@ def _table_markdown(key, rep):
                        % (r["supersample"], r["labelled"], r["median_px"], r["p90_px"],
                           r["max_px"]))
         return out + [""]
+    if key == "readout":
+        return [readout_markdown(rep["readout"]), ""] if rep.get("readout") else []
     if key == "tilt":
         if not rep.get("tilt"):
             return []
@@ -1157,6 +1160,80 @@ def vignette_margin_markdown(rows):
             r["sigma"], r["arm"], r["corner_gain"], r["found_median"], r["placed"], r["views"],
             "%.3f px" % r["corner_median_px"] if r["corner_median_px"] is not None else "none"))
     return "\n".join(lines)
+
+
+#: the read-out chains to price: label, converter bits (None is a continuous chain), black level
+READOUTS = (
+    ("continuous, no black", None, 0.0, True),
+    ("continuous, 0.25 black, exposed to fit", None, 0.25, True),
+    ("continuous, 0.25 black, highlights clipped", None, 0.25, False),
+    ("12 bit, 0.25 black", 12, 0.25, True),
+    ("8 bit, no black", 8, 0.0, True),
+    ("8 bit, 0.25 black", 8, 0.25, True),
+    ("4 bit, no black", 4, 0.0, True),
+    ("4 bit, 0.50 black", 4, 0.50, True),
+    ("2 bit, no black", 2, 0.0, True),
+)
+
+
+def readout_sweep(settings=READOUTS, n_views=8, seed=7, noise=0.005, supersample=4,
+                  board=BOARD, size=SIZE):
+    """What the read-out chain costs, and whether it is the offset or the codes it eats.
+
+    Every view is rendered and noised once and every chain is measured on that same image, so the
+    sweep is about the chain and nothing else. ``codes`` is how many converter levels the board's own
+    contrast spans once the pedestal has taken its share - the quantity that should predict the cost
+    if the cost is quantisation rather than the offset.
+    """
+    nx, ny, square = board
+    truth_all = rd.board_corners(nx, ny, square)
+    views = rd.default_views(n=n_views, seed=seed + 7)
+    imgs = []
+    for k, v in enumerate(views):
+        img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, square, size,
+                        supersample=supersample)
+        if noise > 0:
+            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+        truth, _ = pinhole.project(truth_all, TRUE_K, TRUE_DIST, v["R"], v["t"])
+        imgs.append((img, truth))
+    # the board's contrast as the chain sees it: the bright squares against the background, from a
+    # clean render, so the column does not move with the noise draw
+    clean = rd.render(TRUE_K, TRUE_DIST, views[0]["R"], views[0]["t"], nx, ny, square, size,
+                      supersample=supersample)
+    contrast = float(np.percentile(clean, 95) - np.percentile(clean, 5))
+    rows = []
+    for label, bits, black, headroom in settings:
+        errs, found = [], []
+        for img, truth in imgs:
+            got = rd.read_out(img, bits=bits, black=black, headroom=headroom)
+            pts = dt.find_corners(got)
+            found.append(len(pts))
+            grid, mask = dt.lattice(pts, nx, ny)
+            if grid is None:
+                continue
+            ref = np.array([dt.refine_symmetry(got, p[0], p[1]) for p in grid.reshape(-1, 2)])
+            ref = np.where(np.isfinite(ref), ref, 0.0)
+            flat = mask.reshape(-1)
+            d = np.linalg.norm(ref[flat][:, None, :] - truth[None, :, :], axis=2).min(axis=1)
+            errs.append(float(np.median(d)))
+        codes = None if bits is None else contrast * (1.0 - black) * (2 ** int(bits) - 1)
+        rows.append({"label": label, "bits": bits, "black": black, "headroom": headroom,
+                     "contrast": contrast, "codes": codes,
+                     "views_labelled": len(errs),
+                     "corners_found_median": float(np.median(found)) if found else 0.0,
+                     "median_px": float(np.median(errs)) if errs else None})
+    return rows
+
+
+def readout_markdown(rows):
+    out = ["| read-out chain | codes across the board's contrast | corners found | median corner error |",
+           "| --- | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %s | %s | %.0f | %s |" % (
+            r["label"], "-" if r["codes"] is None else "%.0f" % r["codes"],
+            r["corners_found_median"],
+            "%.3f px" % r["median_px"] if r["median_px"] is not None else "none"))
+    return "\n".join(out)
 
 
 def render_sweep(supersamples=(2, 4, 8), board=BOARD, view_index=3, seed=0):
