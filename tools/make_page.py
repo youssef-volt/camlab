@@ -36,6 +36,7 @@ SECTIONS = [
     (["bench", "--only", "render"], "What the renderer's own quantisation costs"),
     (["bench", "--only", "readout"], "The read-out chain, and which of its two faults costs"),
     (["bench", "--only", "fpn"], "The fixed pattern, which no number of frames removes"),
+    (["bench", "--only", "dark"], "The dark current, which is a pedestal until its spread is large"),
 ]
 CSS = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
        "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"

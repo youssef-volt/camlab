@@ -1114,5 +1114,127 @@
    "corner_median_px": 0.15407929743763743,
    "corners_found_median": 52.0
   }
+ ],
+ "dark": [
+  {
+   "level": 0.0,
+   "spread": 0.0,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10564873069067543,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.0,
+   "spread": 0.1,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10564873069067543,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.0,
+   "spread": 0.5,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10564873069067543,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.01,
+   "spread": 0.0,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10564873069067543,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.01,
+   "spread": 0.1,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10491934450757515,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.01,
+   "spread": 0.5,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10328405973991153,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.05,
+   "spread": 0.0,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10564873069067543,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.05,
+   "spread": 0.1,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10328405973991153,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.05,
+   "spread": 0.5,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10224794287386696,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.1,
+   "spread": 0.0,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.09856675783423052,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.1,
+   "spread": 0.1,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10573740510834605,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.1,
+   "spread": 0.5,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.11275411075524808,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.2,
+   "spread": 0.0,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.10883069917710159,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.2,
+   "spread": 0.1,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.11621964033362649,
+   "corners_found_median": 54.0
+  },
+  {
+   "level": 0.2,
+   "spread": 0.5,
+   "exposure_s": 0.02,
+   "views": 6,
+   "corner_median_px": 0.15601256597862911,
+   "corners_found_median": 55.0
+  }
  ]
 }
