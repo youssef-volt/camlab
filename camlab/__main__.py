@@ -162,7 +162,9 @@ def cmd_bench(args):
     md = bench.to_markdown(rep)
     with open(os.path.join(args.out, "calibration.md"), "w") as fh:
         fh.write(md + "\n")
-    print(md)
+    # the file keeps every section; the print is the section this run re-ran, so a `--only` command
+    # prints the table it measured rather than every table the cache is carrying
+    print(bench.to_markdown(rep, only=args.only))
     return rep
 
 

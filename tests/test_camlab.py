@@ -522,11 +522,8 @@ check("the README quotes the shot-noise table the code produces",
       all(line in _readme_sn for line in bench.shot_noise_markdown(_sn).splitlines()
           if line.startswith("|")))
 
-print()
-if fails:
-    print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
-    sys.exit(1)
-print("all tests passed")
+# the summary is not here: it is the last thing in this file, so a check below this line cannot
+# pass silently. It used to sit here, and everything after it ran with no summary and exit code 0.
 
 # the rolling-shutter correction: the committed sweep is what the README quotes, and it does what the
 # section claims
@@ -652,3 +649,37 @@ _vm_text = open(os.path.join(_root, "README.md")).read()
 check("the README quotes the margin table, row for row",
       bench.vignette_margin_markdown(_vm_committed) in _vm_text,
       bench.vignette_margin_markdown(_vm_committed).splitlines()[2:3])
+
+# --- the page, and the markdown a section run prints -------------------------------------------
+# a section that has no table of its own prints some other section's table under its own heading.
+# That is what the demo page was doing: six copies of every table, and two sections whose command
+# measured something the markdown never printed.
+_page_rep = json.load(open(os.path.join(_root, "results", "calibration.json")))
+_emitterless = []
+for _n, _keys in bench.SECTION_KEYS:
+    for _k in _keys:
+        try:
+            bench._table_markdown(_k, _page_rep)
+        except KeyError:
+            _emitterless.append(_k)
+check("every section a bench run can write has a table in the markdown", not _emitterless,
+      _emitterless)
+# and a section the committed artifact carries must not print nothing. The small-board table has its
+# own file (results/wide_small_board.json) and is not in calibration.json, so it is not held to this
+_quiet = [k for _n, _keys in bench.SECTION_KEYS for k in _keys
+          if k in _page_rep and not bench._table_markdown(k, _page_rep)]
+check("and no section the committed artifact carries prints an empty table", not _quiet, _quiet)
+_only = bench.to_markdown(_page_rep, only=["render"])
+check("a --only run prints the section it re-ran and no other table",
+      "| supersamples |" in _only and "read noise" not in _only
+      and "tilt from straight down" not in _only, _only.splitlines()[:3])
+
+# the summary is the last thing in the file: a check anywhere above it is reported, and a failure
+# exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own
+# summary, so the block stays out of the way when this file is being run as a part.
+if "PART" not in globals():
+    print()
+    if fails:
+        print("%d failure(s): %s" % (len(fails), ", ".join(fails)))
+        sys.exit(1)
+    print("all tests passed")

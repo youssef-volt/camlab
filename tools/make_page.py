@@ -3,6 +3,19 @@
 Nothing is recomputed here. Each section runs the command the README quotes and collects its
 output, so the page cannot disagree with the README by a formula - it is the README's commands,
 printed into a file. The overview figure and the accuracy figure are copied in beside it.
+
+The seven sections are seven sweeps, and together they run past one command window. So each section
+can be built on its own and kept in ``results/page/``, and the page is assembled once the last one
+lands:
+
+    rm -rf results/page                  # clear it first: nothing is reused from an earlier run
+    python3 tools/make_page.py --only 1  # one section per window, in order
+    ...
+    python3 tools/make_page.py --only 7  # the last one assembles docs/index.html
+
+``results/page/`` is scratch and is not committed, so the page cannot be rebuilt from a stored copy
+of itself: every section is a command that was run again. Running without ``--only`` builds whatever
+is missing and then assembles, which is the one-window form when the whole thing fits.
 """
 import os
 import shutil
@@ -12,13 +25,14 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(HERE, "docs")
+FRAGMENTS = os.path.join(HERE, "results", "page")
 SECTIONS = [
     (["calibrate", "--views", "8", "--noise", "0.005"], "One calibration, beside the true camera"),
     (["bench", "--only", "noise"], "What the reading noise costs"),
     (["bench", "--only", "views"], "How many views the calibration needs"),
     (["bench", "--only", "tilt"], "A steep view, and where the labeller stops"),
     (["bench", "--only", "tiltfail"], "Which gate a steep view fails at"),
-    (["bench", "--only", "ridge"], "The locator's patch radius"),
+    (["bench", "--only", "ridge"], "The k1/k2 trade-off, and why k2 wanders"),
     (["bench", "--only", "render"], "What the renderer's own quantisation costs"),
 ]
 CSS = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
@@ -73,35 +87,70 @@ def blocks(text):
     return out
 
 
-def main():
+def fragment_path(index):
+    return os.path.join(FRAGMENTS, "section_%02d.html" % (index + 1))
+
+
+def build_section(index):
+    """Run one section's command and keep the HTML it prints, so the page can be built in windows."""
+    argv, title = SECTIONS[index]
+    out = subprocess.run([sys.executable, "-m", "camlab"] + argv, cwd=HERE,
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise SystemExit("camlab %s failed: %s" % (" ".join(argv), out.stderr.strip()[:200]))
+    html = ["<h2>%s</h2><p><code>python3 -m camlab %s</code></p>" % (title, " ".join(argv))]
+    if argv[0] == "calibrate":
+        # this command prints one line of key-value pairs rather than a table, so it goes in
+        # as it prints rather than being run together into a paragraph
+        html.append("<pre>%s</pre>" % html_escape(out.stdout.strip()))
+        html.append("<img src='accuracy.png' alt='corner error and the calibration it produces'>")
+    else:
+        html.extend(blocks(out.stdout))
+    os.makedirs(FRAGMENTS, exist_ok=True)
+    with open(fragment_path(index), "w") as fh:
+        fh.write("\n".join(html) + "\n")
+    tables = sum(1 for line in html if line.startswith("<table>"))
+    print("section %d/%d built: python3 -m camlab %s (%d table%s)"
+          % (index + 1, len(SECTIONS), " ".join(argv), tables, "" if tables == 1 else "s"))
+
+
+def assemble():
+    missing = [i for i in range(len(SECTIONS)) if not os.path.exists(fragment_path(i))]
+    if missing:
+        raise SystemExit("section(s) %s have not been built yet: run --only for each, in order"
+                         % ", ".join(str(i + 1) for i in missing))
     os.makedirs(DOCS, exist_ok=True)
     html = ["<!doctype html><meta charset='utf-8'><title>camlab</title><style>%s</style>" % CSS,
             "<h1>camlab</h1>",
             "<p>Calibrate a camera from checkerboard views, then score the answer against the camera "
             "the images were rendered with. Every number below is printed by the command above it.</p>",
             "<img src='overview.svg' alt='a square grid as the lens draws it, beside the measured errors'>"]
-    for argv, title in SECTIONS:
-        out = subprocess.run([sys.executable, "-m", "camlab"] + argv, cwd=HERE,
-                             capture_output=True, text=True)
-        if out.returncode != 0:
-            raise SystemExit("camlab %s failed: %s" % (" ".join(argv), out.stderr.strip()[:200]))
-        html.append("<h2>%s</h2><p><code>python3 -m camlab %s</code></p>"
-                    % (title, " ".join(argv)))
-        if argv[0] == "calibrate":
-            # this command prints one line of key-value pairs rather than a table, so it goes in
-            # as it prints rather than being run together into a paragraph
-            html.append("<pre>%s</pre>" % html_escape(out.stdout.strip()))
-        else:
-            html.extend(blocks(out.stdout))
-        if argv[0] == "calibrate":
-            html.append("<img src='accuracy.png' alt='corner error and the calibration it produces'>")
+    for index in range(len(SECTIONS)):
+        with open(fragment_path(index)) as fh:
+            html.append(fh.read().rstrip("\n"))
     with open(os.path.join(DOCS, "index.html"), "w") as fh:
         fh.write("\n".join(html) + "\n")
     src = os.path.join(HERE, "results", "accuracy.png")
     if os.path.exists(src):
         shutil.copyfile(src, os.path.join(DOCS, "accuracy.png"))
-    print("wrote docs/index.html")
+    print("wrote docs/index.html from %d sections" % len(SECTIONS))
+
+
+def main(argv):
+    if "--only" in argv:
+        wanted = int(argv[argv.index("--only") + 1])
+        if not 1 <= wanted <= len(SECTIONS):
+            raise SystemExit("--only takes a section number from 1 to %d" % len(SECTIONS))
+        build_section(wanted - 1)
+        if all(os.path.exists(fragment_path(i)) for i in range(len(SECTIONS))):
+            assemble()
+        return 0
+    for index in range(len(SECTIONS)):
+        if not os.path.exists(fragment_path(index)):
+            build_section(index)
+    assemble()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))

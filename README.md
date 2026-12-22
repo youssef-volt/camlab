@@ -874,8 +874,18 @@ python3 -m camlab detect --view 3
 # 4. every figure in this README, from results/ and one render
 python3 tools/make_figures.py
 
-# 4b. rebuild the demo page from the same commands this README quotes
-python3 tools/make_page.py
+# 4b. rebuild the demo page from the same commands this README quotes. The seven sections are
+#     seven sweeps and together they run past one command window, so each is built on its own and
+#     the last one assembles the page. results/page/ is scratch (it is not committed), so clearing
+#     it first means every section is a command that was run again, not a stored copy of itself
+rm -rf results/page
+python3 tools/make_page.py --only 1
+python3 tools/make_page.py --only 2
+python3 tools/make_page.py --only 3
+python3 tools/make_page.py --only 4
+python3 tools/make_page.py --only 5
+python3 tools/make_page.py --only 6
+python3 tools/make_page.py --only 7
 
 # 5. tests, no pytest needed
 python3 tests/test_camlab.py
@@ -897,7 +907,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  117 checks, no pytest (about five minutes in one run)
+tests/test_camlab.py  120 checks, no pytest (about five minutes in one run)
 tests/parts.py        the same checks in nine parts, each inside one command window (part 7 is the
                       long one at about 110 s: the radius and wide-framing sweeps; part 9 re-runs the
                       margin sweep, about 55 s)

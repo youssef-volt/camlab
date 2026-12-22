@@ -610,79 +610,166 @@ def k1_k2_ridge(noise=0.005, n_views=8, seeds=range(3)):
     return rows
 
 
-def to_markdown(rep):
-    """The README tables, from the same dictionary that goes into results/."""
-    lines = ["Calibrated from rendered views, scored against the camera they were rendered with.",
-             "True camera: fx = %.0f, fy = %.0f, cx = %.0f, cy = %.0f, k1 = %.2f, k2 = %.2f."
-             % (TRUE_K[0, 0], TRUE_K[1, 1], TRUE_K[0, 2], TRUE_K[1, 2], TRUE_DIST[0], TRUE_DIST[1]),
-             ""]
-    if rep.get("noise"):
-        lines += ["| read noise (rms) | views | rms reprojection | focal error | principal point error | k1 | k2 |",
-                  "| --- | --- | --- | --- | --- | --- | --- |"]
+#: Every section a bench run can write, in the order the markdown prints them, keyed by the name
+#: `bench --only` takes. One name can carry more than one table: rsfix carries the correction and
+#: the rate error it tolerates. The demo page builds one section per command window, so a `--only`
+#: run has to print the section it ran and nothing else.
+SECTION_KEYS = (
+    ("noise", ("noise",)),
+    ("views", ("views",)),
+    ("ridge", ("ridge",)),
+    ("render", ("render",)),
+    ("tilt", ("tilt",)),
+    ("tiltfail", ("tilt_fail",)),
+    ("ca", ("ca",)),
+    ("prism", ("prism",)),
+    ("vignette", ("vignette",)),
+    ("vignette_margin", ("vignette_margin",)),
+    ("exposure", ("exposure",)),
+    ("k3", ("k3",)),
+    ("widesmall", ("wide_small_board",)),
+    ("wide", ("wide_k3",)),
+    ("seeds", ("render_seeds",)),
+    ("rs", ("rs",)),
+    ("rsfix", ("rs_fix", "rs_motion")),
+)
+
+
+def _table_markdown(key, rep):
+    """One section's table, as the lines that print it, or an empty list if the run has no such section."""
+    if key == "noise":
+        if not rep.get("noise"):
+            return []
+        out = ["| read noise (rms) | views | rms reprojection | focal error | principal point error | k1 | k2 |",
+               "| --- | --- | --- | --- | --- | --- | --- |"]
         for r in rep["noise"]:
             if not r.get("runs"):
                 continue
-            lines.append("| %.3f | %d | %.3f px | %.2f px | %.2f px | %.4f | %.4f |"
-                         % (r["noise"], rep.get("noise_views", 12), r["rms_px"], r["focal_err_px"],
-                            r["principal_err_px"], r["k1"], r["k2"]))
-        lines.append("")
-    if rep.get("rs_fix"):
-        lines += ["<!-- rs_fix:start -->", rs_corrected_markdown(rep["rs_fix"]),
-                  "<!-- rs_fix:end -->", ""]
-    if rep.get("rs_motion"):
-        lines += ["<!-- rs_motion:start -->", rs_motion_error_markdown(rep["rs_motion"]),
-                  "<!-- rs_motion:end -->", ""]
-    if rep.get("wide_k3"):
-        lines += [wide_k3_markdown(rep["wide_k3"]), ""]
-    if rep.get("tilt"):
-        lines += ["| tilt from straight down | views labelled | corners found | corners used | corner error |",
-                  "| --- | --- | --- | --- | --- |"]
-        for r in rep["tilt"]:
-            lines.append("| %d deg | %d of %d | %.0f of %d | %.0f | %s |"
-                         % (r["tilt_deg"], r["views_labelled"], r["views"],
-                            r["corners_detected_median"], r["corners_wanted"],
-                            r["corners_used_median"],
-                            "%.3f px" % r["corner_median_px"] if r["corner_median_px"] is not None
-                            else "none"))
-        lines.append("")
-    if rep.get("tilt_fail"):
-        lines += ["| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment short of corners | assignment residual over |",
-                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
-        for r in rep["tilt_fail"]:
-            lines.append("| %d deg | %d | %d | %d | %d | %d | %d | %d | %d |"
-                         % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
-                            r["growth_short"], r["too_few_detections"], r["no_affine_seed"],
-                            r.get("assign_short", 0), r.get("assign_residual", 0)))
-        lines.append("")
-    if rep.get("wide_small_board"):
-        lines += [wide_small_board_markdown(rep["wide_small_board"]), ""]
-    if rep.get("k3"):
-        lines += [k3_markdown(rep["k3"]), ""]
-    if rep.get("render_seeds"):
-        lines += [render_seed_markdown(rep["render_seeds"]), ""]
-    if rep.get("ca"):
-        lines += ["| lateral CA | radial bias | corner error | corners found |",
-                  "| ---: | ---: | ---: | ---: |"]
-        for r in rep["ca"]:
-            lines.append("| %.2f%% | %+.3f px | %.3f px | %.0f |"
-                         % (100.0 * r["ca_frac"], r["radial_bias_px"], r["corner_median_px"],
-                            r["corners_found_median"]))
-        lines.append("")
-    if rep.get("vignette_margin"):
-        lines += ["<!-- vignette-margin:start -->",
-                  vignette_margin_markdown(rep["vignette_margin"]),
-                  "<!-- vignette-margin:end -->", ""]
-    if rep.get("views"):
-        lines += ["| views | focal error | principal point error | k1 error | k2 error |",
-                  "| --- | --- | --- | --- | --- |"]
+            out.append("| %.3f | %d | %.3f px | %.2f px | %.2f px | %.4f | %.4f |"
+                       % (r["noise"], rep.get("noise_views", 12), r["rms_px"], r["focal_err_px"],
+                          r["principal_err_px"], r["k1"], r["k2"]))
+        return out + [""]
+    if key == "views":
+        if not rep.get("views"):
+            return []
+        out = ["| views | focal error | principal point error | k1 error | k2 error |",
+               "| --- | --- | --- | --- | --- |"]
         for r in rep["views"]:
             if not r.get("runs"):
                 continue
-            lines.append("| %d | %.2f px | %.2f px | %.4f | %.4f |"
-                         % (r["views"], r["focal_err_px"], r["principal_err_px"],
-                            r["k1_err"], r["k2_err"]))
-        lines.append("")
+            out.append("| %d | %.2f px | %.2f px | %.4f | %.4f |"
+                       % (r["views"], r["focal_err_px"], r["principal_err_px"],
+                          r["k1_err"], r["k2_err"]))
+        return out + [""]
+    if key == "ridge":
+        if not rep.get("ridge"):
+            return []
+        out = ["| seed | k1 | k2 | rms reprojection | focal error |",
+               "| ---: | ---: | ---: | ---: | ---: |"]
+        for r in rep["ridge"]:
+            out.append("| %d | %.4f | %.4f | %.3f px | %.2f px |"
+                       % (r["seed"], r["k1"], r["k2"], r["rms_px"], r["focal_err_px"]))
+        return out + [""]
+    if key == "render":
+        if not rep.get("render"):
+            return []
+        out = ["| supersamples | corners labelled | median corner error | 90th percentile | worst |",
+               "| ---: | ---: | ---: | ---: | ---: |"]
+        for r in rep["render"]:
+            if not r.get("labelled"):
+                out.append("| %d | 0 | - | - | - |" % r["supersample"])
+                continue
+            out.append("| %d | %d | %.3f px | %.3f px | %.3f px |"
+                       % (r["supersample"], r["labelled"], r["median_px"], r["p90_px"],
+                          r["max_px"]))
+        return out + [""]
+    if key == "tilt":
+        if not rep.get("tilt"):
+            return []
+        out = ["| tilt from straight down | views labelled | corners found | corners used | corner error |",
+               "| --- | --- | --- | --- | --- |"]
+        for r in rep["tilt"]:
+            out.append("| %d deg | %d of %d | %.0f of %d | %.0f | %s |"
+                       % (r["tilt_deg"], r["views_labelled"], r["views"],
+                          r["corners_detected_median"], r["corners_wanted"],
+                          r["corners_used_median"],
+                          "%.3f px" % r["corner_median_px"] if r["corner_median_px"] is not None
+                          else "none"))
+        return out + [""]
+    if key == "tilt_fail":
+        if not rep.get("tilt_fail"):
+            return []
+        out = ["| tilt from straight down | views | labelled | transposed | growth stopped short | too few detections | no affine seed | assignment short of corners | assignment residual over |",
+               "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for r in rep["tilt_fail"]:
+            out.append("| %d deg | %d | %d | %d | %d | %d | %d | %d | %d |"
+                       % (r["tilt_deg"], r["views"], r["labelled"], r["transposed"],
+                          r["growth_short"], r["too_few_detections"], r["no_affine_seed"],
+                          r.get("assign_short", 0), r.get("assign_residual", 0)))
+        return out + [""]
+    if key == "ca":
+        if not rep.get("ca"):
+            return []
+        out = ["| lateral CA | radial bias | corner error | corners found |",
+               "| ---: | ---: | ---: | ---: |"]
+        for r in rep["ca"]:
+            out.append("| %.2f%% | %+.3f px | %.3f px | %.0f |"
+                       % (100.0 * r["ca_frac"], r["radial_bias_px"], r["corner_median_px"],
+                          r["corners_found_median"]))
+        return out + [""]
+    if key == "prism":
+        return [prism_markdown(rep["prism"]), ""] if rep.get("prism") else []
+    if key == "vignette":
+        return [vignette_markdown(rep["vignette"]), ""] if rep.get("vignette") else []
+    if key == "vignette_margin":
+        if not rep.get("vignette_margin"):
+            return []
+        return ["<!-- vignette-margin:start -->",
+                vignette_margin_markdown(rep["vignette_margin"]),
+                "<!-- vignette-margin:end -->", ""]
+    if key == "exposure":
+        return [exposure_markdown(rep["exposure"]), ""] if rep.get("exposure") else []
+    if key == "k3":
+        return [k3_markdown(rep["k3"]), ""] if rep.get("k3") else []
+    if key == "wide_small_board":
+        return [wide_small_board_markdown(rep["wide_small_board"]), ""] if rep.get("wide_small_board") else []
+    if key == "wide_k3":
+        return [wide_k3_markdown(rep["wide_k3"]), ""] if rep.get("wide_k3") else []
+    if key == "render_seeds":
+        return [render_seed_markdown(rep["render_seeds"]), ""] if rep.get("render_seeds") else []
+    if key == "rs":
+        return [rs_markdown(rep["rs"]), ""] if rep.get("rs") else []
+    if key == "rs_fix":
+        return (["<!-- rs_fix:start -->", rs_corrected_markdown(rep["rs_fix"]),
+                 "<!-- rs_fix:end -->", ""] if rep.get("rs_fix") else [])
+    if key == "rs_motion":
+        return (["<!-- rs_motion:start -->", rs_motion_error_markdown(rep["rs_motion"]),
+                 "<!-- rs_motion:end -->", ""] if rep.get("rs_motion") else [])
+    raise KeyError(key)
+
+
+def to_markdown(rep, only=None):
+    """The README tables, from the same dictionary that goes into results/.
+
+    ``only`` is what a ``bench --only`` run was given: the sections it re-ran. With it, exactly
+    those sections print, so a command that measures one thing prints one table instead of every
+    table the cached run is carrying. results/calibration.md is always written from the whole
+    dictionary, so a section run never drops a section from the artifact.
+    """
+    lines = []
+    if only is None:
+        lines = ["Calibrated from rendered views, scored against the camera they were rendered with.",
+                 "True camera: fx = %.0f, fy = %.0f, cx = %.0f, cy = %.0f, k1 = %.2f, k2 = %.2f."
+                 % (TRUE_K[0, 0], TRUE_K[1, 1], TRUE_K[0, 2], TRUE_K[1, 2], TRUE_DIST[0],
+                    TRUE_DIST[1]),
+                 ""]
+    for name, keys in SECTION_KEYS:
+        if only is not None and name not in only:
+            continue
+        for key in keys:
+            lines += _table_markdown(key, rep)
     return "\n".join(lines)
+
 
 def tilt_sweep(tilts_deg=(20, 30, 35, 40, 45, 50), n_views=8, seeds=(0, 1), noise=0.005):
     """Where the lattice's own assumption breaks, measured rather than asserted.

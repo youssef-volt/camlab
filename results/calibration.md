@@ -7,36 +7,23 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.005 | 8 | 0.097 px | 0.72 px | 0.45 px | 0.1221 | -0.0930 |
 | 0.020 | 8 | 0.098 px | 0.85 px | 0.51 px | 0.1203 | -0.0805 |
 
-<!-- rs_fix:start -->
-| Row time | Readout | Reprojection rms, uncorrected | corrected | Focal error, uncorrected | corrected |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 (global) | 0.0 ms | 0.101 px | 0.101 px | 0.9 px | 0.9 px |
-| 5 us | 2.4 ms | 0.133 px | 0.099 px | 2.3 px | 1.3 px |
-| 15 us | 7.2 ms | 0.271 px | 0.101 px | 7.5 px | 0.3 px |
-| 30 us | 14.4 ms | 0.518 px | 0.102 px | 26.4 px | 1.2 px |
-<!-- rs_fix:end -->
+| views | focal error | principal point error | k1 error | k2 error |
+| --- | --- | --- | --- | --- |
+| 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |
+| 8 | 0.72 px | 0.45 px | 0.0021 | 0.0530 |
+| 12 | 0.74 px | 1.03 px | 0.0048 | 0.0309 |
 
-<!-- rs_motion:start -->
-| Motion assumed | Reprojection rms | Focal error |
-| ---: | ---: | ---: |
-| 0.8x the true rate | 0.158 px | 1.9 px |
-| 0.9x the true rate | 0.124 px | 1.6 px |
-| 1.0x the true rate | 0.102 px | 1.2 px |
-| 1.1x the true rate | 0.101 px | 0.9 px |
-| 1.2x the true rate | 0.123 px | 1.6 px |
-<!-- rs_motion:end -->
+| seed | k1 | k2 | rms reprojection | focal error |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.1221 | -0.0369 | 0.105 px | 0.98 px |
+| 1 | 0.1220 | -0.0930 | 0.097 px | 0.72 px |
+| 2 | 0.1329 | -0.1299 | 0.094 px | 0.32 px |
 
-| lens | focal | board reach | r / f | true k3 | views used | rms reprojection | focal error | principal point error |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1.00x | 700 px | 254 px | 0.36 | 0.00 | 12 | 0.097 px | 0.23 px | 1.34 px |
-| 1.00x | 700 px | 254 px | 0.36 | 0.06 | 12 | 0.097 px | 0.34 px | 1.26 px |
-| 1.00x | 700 px | 254 px | 0.36 | 0.15 | 12 | 0.097 px | 0.17 px | 1.21 px |
-| 0.50x | 350 px | 291 px | 0.83 | 0.00 | 4 | 0.081 px | 0.89 px | 0.56 px |
-| 0.50x | 350 px | 291 px | 0.83 | 0.06 | 4 | 0.084 px | 0.87 px | 0.26 px |
-| 0.50x | 350 px | 291 px | 0.83 | 0.15 | 4 | 0.083 px | 0.93 px | 0.62 px |
-| 0.35x | 245 px | 341 px | 1.39 | 0.00 | 2 | calibration failed | - | - |
-| 0.35x | 245 px | 341 px | 1.39 | 0.06 | 2 | calibration failed | - | - |
-| 0.35x | 245 px | 341 px | 1.39 | 0.15 | 1 | calibration failed | - | - |
+| supersamples | corners labelled | median corner error | 90th percentile | worst |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 54 | 0.128 px | 0.245 px | 0.281 px |
+| 4 | 54 | 0.085 px | 0.133 px | 0.184 px |
+| 8 | 54 | 0.076 px | 0.126 px | 0.162 px |
 
 | tilt from straight down | views labelled | corners found | corners used | corner error |
 | --- | --- | --- | --- | --- |
@@ -53,19 +40,6 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 45 deg | 16 | 7 | 4 | 0 | 0 | 0 | 2 | 7 |
 | 50 deg | 16 | 4 | 3 | 6 | 1 | 0 | 1 | 4 |
 
-| true k3 | views used | rms reprojection | focal error | principal point error |
-| ---: | ---: | ---: | ---: | ---: |
-| 0.000 | 12 | 0.097 px | 0.23 px | 1.34 px |
-| 0.010 | 12 | 0.097 px | 0.20 px | 1.33 px |
-| 0.030 | 12 | 0.097 px | 0.29 px | 1.39 px |
-| 0.060 | 12 | 0.097 px | 0.34 px | 1.26 px |
-
-| supersamples | seeds | mean corner error | 95% interval | min | max |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 2 | 12 | 0.138 px | +/- 0.007 px | 0.122 px | 0.158 px |
-| 4 | 12 | 0.087 px | +/- 0.004 px | 0.078 px | 0.102 px |
-| 8 | 12 | 0.072 px | +/- 0.005 px | 0.061 px | 0.093 px |
-
 | lateral CA | radial bias | corner error | corners found |
 | ---: | ---: | ---: | ---: |
 | 0.00% | +0.006 px | 0.106 px | 54 |
@@ -73,6 +47,19 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.10% | +0.009 px | 0.104 px | 54 |
 | 0.20% | +0.023 px | 0.107 px | 54 |
 | 0.40% | +0.049 px | 0.109 px | 54 |
+
+| thin prism | rms reprojection | focal error | principal point error | fitted k1 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.000 | 0.097 px | 0.23 px | 1.34 px | 0.1248 |
+| 0.002 | 0.098 px | 0.79 px | 1.79 px | 0.1237 |
+| 0.005 | 0.098 px | 0.78 px | 6.97 px | 0.1213 |
+| 0.020 | 0.095 px | 1.66 px | 27.91 px | 0.1312 |
+
+| lens fall-off at the frame corner | corner gain | corner shift, centre 120 px | 120-200 px | 200 px out |
+| ---: | ---: | ---: | ---: | ---: |
+| natural only | 0.57 | 0.002 px | 0.003 px | 0.004 px |
+| natural + 20% stop | 0.46 | 0.002 px | 0.003 px | 0.004 px |
+| natural + 50% stop | 0.29 | 0.002 px | 0.003 px | 0.004 px |
 
 <!-- vignette-margin:start -->
 | read noise (rms) | arm | corner gain | corners found | views placed | corner error |
@@ -94,9 +81,63 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.200 | dimmed | 0.29 | 1219 | 0 of 6 | none |
 <!-- vignette-margin:end -->
 
-| views | focal error | principal point error | k1 error | k2 error |
-| --- | --- | --- | --- | --- |
-| 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |
-| 8 | 0.72 px | 0.45 px | 0.0021 | 0.0530 |
-| 12 | 0.74 px | 1.03 px | 0.0048 | 0.0309 |
+<!-- exposure:start -->
+| exposure | smear, predicted | corners found | corner shift, median | shift, worst |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0 ms | 0.0 px | 54 of 54 | - | - |
+| 2.0 ms | 1.4 px | 53 of 54 | 0.738 px | 1.294 px |
+| 5.0 ms | 3.5 px | 28 of 54 | 1.770 px | 2.248 px |
+| 10.0 ms | 7.0 px | 0 of 54 | - | - |
+<!-- exposure:end -->
+
+| true k3 | views used | rms reprojection | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.000 | 12 | 0.097 px | 0.23 px | 1.34 px |
+| 0.010 | 12 | 0.097 px | 0.20 px | 1.33 px |
+| 0.030 | 12 | 0.097 px | 0.29 px | 1.39 px |
+| 0.060 | 12 | 0.097 px | 0.34 px | 1.26 px |
+
+| lens | focal | board reach | r / f | true k3 | views used | rms reprojection | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00x | 700 px | 254 px | 0.36 | 0.00 | 12 | 0.097 px | 0.23 px | 1.34 px |
+| 1.00x | 700 px | 254 px | 0.36 | 0.06 | 12 | 0.097 px | 0.34 px | 1.26 px |
+| 1.00x | 700 px | 254 px | 0.36 | 0.15 | 12 | 0.097 px | 0.17 px | 1.21 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.00 | 4 | 0.081 px | 0.89 px | 0.56 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.06 | 4 | 0.084 px | 0.87 px | 0.26 px |
+| 0.50x | 350 px | 291 px | 0.83 | 0.15 | 4 | 0.083 px | 0.93 px | 0.62 px |
+| 0.35x | 245 px | 341 px | 1.39 | 0.00 | 2 | calibration failed | - | - |
+| 0.35x | 245 px | 341 px | 1.39 | 0.06 | 2 | calibration failed | - | - |
+| 0.35x | 245 px | 341 px | 1.39 | 0.15 | 1 | calibration failed | - | - |
+
+| supersamples | seeds | mean corner error | 95% interval | min | max |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 12 | 0.138 px | +/- 0.007 px | 0.122 px | 0.158 px |
+| 4 | 12 | 0.087 px | +/- 0.004 px | 0.078 px | 0.102 px |
+| 8 | 12 | 0.072 px | +/- 0.005 px | 0.061 px | 0.093 px |
+
+| Row time | Readout | Shear, bottom minus top | Predicted | Reprojection rms | Focal error | Principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 (global) | 0.0 ms | 0.10 px | 0.00 px | 0.097 px | 0.7 px | 0.4 px |
+| 5 us | 2.4 ms | 0.56 px | 0.63 px | 0.131 px | 0.9 px | 1.1 px |
+| 15 us | 7.2 ms | 2.01 px | 1.89 px | 0.270 px | 6.4 px | 2.5 px |
+| 30 us | 14.4 ms | 4.09 px | 3.77 px | 0.513 px | 21.6 px | 1.1 px |
+
+<!-- rs_fix:start -->
+| Row time | Readout | Reprojection rms, uncorrected | corrected | Focal error, uncorrected | corrected |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 (global) | 0.0 ms | 0.101 px | 0.101 px | 0.9 px | 0.9 px |
+| 5 us | 2.4 ms | 0.133 px | 0.099 px | 2.3 px | 1.3 px |
+| 15 us | 7.2 ms | 0.271 px | 0.101 px | 7.5 px | 0.3 px |
+| 30 us | 14.4 ms | 0.518 px | 0.102 px | 26.4 px | 1.2 px |
+<!-- rs_fix:end -->
+
+<!-- rs_motion:start -->
+| Motion assumed | Reprojection rms | Focal error |
+| ---: | ---: | ---: |
+| 0.8x the true rate | 0.158 px | 1.9 px |
+| 0.9x the true rate | 0.124 px | 1.6 px |
+| 1.0x the true rate | 0.102 px | 1.2 px |
+| 1.1x the true rate | 0.101 px | 0.9 px |
+| 1.2x the true rate | 0.123 px | 1.6 px |
+<!-- rs_motion:end -->
 
