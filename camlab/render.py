@@ -267,6 +267,32 @@ def add_fixed_pattern(img, gain_sigma=0.0, offset_sigma=0.0, seed=0):
     return np.clip(img * gain + offset, 0.0, 1.0)
 
 
+def add_dark_current(img, rate_per_s=0.0, exposure_s=0.0, nonuniformity=0.0, seed=0):
+    """Thermal electrons, which accumulate with the exposure and differ from pixel to pixel.
+
+    A pixel with no light on it still fills: the junction's own thermal carriers accumulate at
+    ``rate_per_s`` of full scale per second, so the offset is ``rate_per_s * exposure_s`` and it is
+    the same in every pixel only to within the sensor's own spread. ``nonuniformity`` is that spread
+    as a fraction of the dark level, and it is the half that matters: a uniform offset is a pedestal,
+    and the readout section already prices a pedestal at nothing because every stage here is a
+    difference or a derivative. The pattern is drawn from ``seed`` alone, so the same pixels are dark
+    in the same way in every frame - which is why this is a flat field's job and not an average's,
+    exactly like the fixed-pattern noise above.
+
+    The rate is supplied, not measured: a room-temperature CMOS sensor is around a hundred electrons
+    per second per pixel against a twenty-thousand-electron well, so the dark level at a millisecond
+    exposure is nothing and at a second it is not.
+    """
+    if rate_per_s <= 0.0 or exposure_s <= 0.0:
+        return img.copy()
+    if nonuniformity < 0.0:
+        raise ValueError("a nonuniformity is not negative")
+    dark = rate_per_s * exposure_s
+    rng = np.random.default_rng(seed)
+    per_pixel = dark * (1.0 + rng.normal(0.0, nonuniformity, img.shape))
+    return np.clip(img + per_pixel, 0.0, 1.0)
+
+
 def tilt_views(tilt_deg=21.0, nx=9, ny=6, square_m=0.025, n=8, seed=7, distance=0.45):
     """A ring of poses at a chosen tilt, for measuring where the lattice stops working.
 

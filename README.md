@@ -643,7 +643,7 @@ window has.
   and a constant cancels in both; a pedestal added to a full-scale signal clips the bright
   squares and costs 0.027 px, a third again; and a four-bit converter costs 0.011 px while eight
   bits and two bits cost nothing, which is not monotone in the number of codes. It is still a
-  renderer: no dark current. Fixed-pattern noise is in now (`render.add_fixed_pattern`,
+  renderer: no dark current. It has one now (`add_dark_current`, the section above): a uniform dark level is a pedestal and this pipeline is blind to it - 0.106 px with none and 0.109 at a fifth of full scale - while a spread of half that level costs 0.156 px without moving the corner count at all, which is the fixed-pattern section's ten per cent offset sigma reached by another road. Fixed-pattern noise is in now (`render.add_fixed_pattern`,
   `bench.fpn_sweep`, the section below): a per-pixel gain of 10% costs nothing to this locator
   (0.133 px against 0.146), 20% starts adding false detections past the 54 corners that are there, and
   40% breaks the detector at 9.3 px - while a per-pixel offset bites at 10%, at 0.154 px. Twelve views
@@ -905,11 +905,44 @@ half-turn difference no longer cancels to zero. At two bits the ramp collapses t
 two levels, and a single step is symmetric about its own middle. The coarse converter measures better
 than the middling one because it has stopped being a ramp.
 
-What is still missing is the rest of the chain, and it is not this: dark current, which is a pedestal
-that grows with exposure time and with temperature, fixed-pattern noise, which is a pedestal per pixel
-rather than per frame, and per-pixel gain. A pedestal that is the same everywhere is exactly the thing
-this sweep shows the pipeline cannot see; the ones that are not the same everywhere are the ones that
-would cost, and none of them is modelled here.
+What is still missing is the rest of the chain, and it is not this: per-pixel gain, which multiplies
+the signal rather than adding to it, and temperature, which this model has no notion of at all. The two
+pedestals this paragraph used to list as missing are modelled now, each in its own section further down:
+the dark current, which grows with exposure time, and the fixed pattern, which is a pedestal per pixel
+rather than per frame. A pedestal that is the same everywhere is exactly the thing this sweep shows the
+pipeline cannot see; the ones that are not the same everywhere are the ones that cost, and both of
+those sections price them.
+
+## The dark current, which is a pedestal until its spread is large
+
+The Limits end the sensor list with "it is still a renderer: no dark current". It has one now
+(`render.add_dark_current`): the thermal carriers a pixel collects with no light on it, `rate *
+exposure` of full scale, uniform to within the sensor's own spread. The rate is derived from the level
+and the exposure, so a level here means a level whatever the exposure, and the spread is carried as a
+fraction of the level - the number a dark-current specification actually gives.
+
+```bash
+python3 -c "from camlab import bench; print(bench.dark_markdown(bench.dark_sweep()))"
+```
+```
+| dark level | pixel spread 0% | pixel spread 10% | pixel spread 50% | corners found, no spread |
+| ---: | ---: | ---: | ---: | ---: |
+| 0% | 0.106 px | 0.106 px | 0.106 px | 54 |
+| 1% | 0.106 px | 0.105 px | 0.103 px | 54 |
+| 5% | 0.106 px | 0.103 px | 0.102 px | 54 |
+| 10% | 0.099 px | 0.106 px | 0.113 px | 54 |
+| 20% | 0.109 px | 0.116 px | 0.156 px | 54 |
+
+A dark current is a pedestal before it is anything else, and this pipeline is blind to
+pedestals: uniform, the corner error is 0.106 px with no dark at all and 0.109 at 20% of
+full scale, which is the same number - every stage here is a difference or a derivative, so
+a constant cancels. The spread is the half that could survive, because it is the same
+pattern in every frame and no number of frames removes it, and at 50% of the level the 20%
+row costs 0.156 px while still finding 54 corners: a corner error that grows is not a corner
+that is missed. That is the fixed-pattern
+section's ten per cent offset sigma reached by another road, and it is the only part of a
+dark current a flat field would take out.
+```
 
 ## Reproduce it
 
@@ -1038,11 +1071,14 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  131 checks, no pytest (about five minutes in one run)
-tests/parts.py        the same checks in thirteen parts, each inside one command window. A part
+tests/test_camlab.py  138 checks, no pytest (about five minutes in one run)
+tests/parts.py        the same checks in sixteen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the
-                      tilt rows and the wide framing, part 13 re-runs the margin sweep. A range that
-                      does not fit one window is split again rather than run on trust
+                      tilt rows and the wide framing, part 13 the margin sweep, part 15 the read-out
+                      chain and part 16 the dark sweep. A range that does not fit one window is split
+                      again rather than run on trust: part 13 also used to carry the page checks and
+                      the read-out chain, and stopped finishing inside its own window, which the
+                      runner reports as unverified rather than green
 tools/make_figures.py every figure, rebuilt from results/
 ```

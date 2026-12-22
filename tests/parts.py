@@ -38,6 +38,9 @@ PARTS = [
     "# --- where the wide framing stops: the placement stage, not the distortion model",  # 11
     "# --- a finite exposure: the smear the renderer did not have",  # 12
     "# --- where the detection margin ends, and why the fall-off does not spend it",  # 13
+    "# --- the page, and the markdown a section run prints",  # 14
+    "# --- the read-out chain: a pedestal and a converter, priced against each other",  # 15
+    "# --- the dark current, which is a pedestal until its spread is large",  # 16
 ]
 
 def tail(part):

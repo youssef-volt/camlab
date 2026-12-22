@@ -107,6 +107,10 @@ def _print_unlabelled(rep):
         print("views the lattice could not label: " + ", ".join(str(k) for k in rep["views_unlabelled"]))
 
 
+#: every section `bench --only` accepts, in one place so a test can hold the report to it.
+ONLY_CHOICES = ["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout", "fpn", "dark"]
+
+
 def cmd_bench(args):
     """Every table in the README, written to results/ and printed."""
     os.makedirs(args.out, exist_ok=True)
@@ -131,6 +135,8 @@ def cmd_bench(args):
         rep["readout"] = bench.readout_sweep()
     if not args.only or "fpn" in args.only:
         rep["fpn"] = bench.fpn_sweep()
+    if not args.only or "dark" in args.only:
+        rep["dark"] = bench.dark_sweep()
     if not args.only or "tilt" in args.only:
         rep["tilt"] = bench.tilt_sweep()
     if not args.only or "tiltfail" in args.only:
@@ -201,7 +207,7 @@ def main():
 
     b = sub.add_parser("bench", help="every table in the README, into results/")
     b.add_argument("--out", default="results")
-    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout", "fpn"])
+    b.add_argument("--only", nargs="+", choices=ONLY_CHOICES)
     b.add_argument("--seeds", type=int, default=3, help="seeds per row, starting at 0")
     b.add_argument("--views", type=int, default=8, help="views per calibration in the sweeps")
     b.set_defaults(func=cmd_bench)

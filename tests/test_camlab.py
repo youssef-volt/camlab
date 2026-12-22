@@ -670,6 +670,13 @@ for _n, _keys in bench.SECTION_KEYS:
             _emitterless.append(_k)
 check("every section a bench run can write has a table in the markdown", not _emitterless,
       _emitterless)
+# and the loop above is anchored to SECTION_KEYS, so it cannot see a section that was added to the
+# command line and the dispatch but never registered here: `bench --only dark` ran its sweep and
+# printed nothing at all, and every check stayed green because none of them looked at the choices.
+from camlab.__main__ import ONLY_CHOICES as _only_choices
+_unregistered = [c for c in _only_choices if c not in [n for n, _keys in bench.SECTION_KEYS]]
+check("every section `--only` accepts is one the markdown prints", not _unregistered,
+      _unregistered)
 # and a section the committed artifact carries must not print nothing. The small-board table has its
 # own file (results/wide_small_board.json) and is not in calibration.json, so it is not held to this
 _quiet = [k for _n, _keys in bench.SECTION_KEYS for k in _keys
@@ -739,6 +746,32 @@ check("a fixed pattern is not beaten by more frames: twelve views do not halve w
 check("the README quotes the fixed-pattern tables",
       all(line in open(os.path.join(_root, "README.md")).read()
           for line in bench.fpn_markdown(_fpn).splitlines() if line.startswith("|")))
+
+# --- the dark current, which is a pedestal until its spread is large --------------------------
+_flat = np.full((6, 6), 0.2)
+check("no dark current, or no exposure, leaves the frame exactly as it was",
+      np.array_equal(rd.add_dark_current(_flat, 0.0, 0.02), _flat)
+      and np.array_equal(rd.add_dark_current(_flat, 0.5, 0.0), _flat))
+_uniform = rd.add_dark_current(_flat, 0.5, 0.04, 0.0)
+check("a uniform dark level is rate times exposure, the same in every pixel",
+      np.allclose(_uniform - _flat, 0.5 * 0.04) and len(np.unique(_uniform)) == 1,
+      (_uniform[0, 0] - _flat[0, 0]))
+check("and doubling the exposure doubles the offset, which is what makes it a rate",
+      np.isclose((rd.add_dark_current(_flat, 0.5, 0.08, 0.0) - _flat)[0, 0],
+                 2.0 * (_uniform - _flat)[0, 0]))
+check("the spread is the same pattern in every frame, drawn from the seed and not from the call",
+      np.array_equal(rd.add_dark_current(_flat, 0.5, 0.04, 0.3, seed=3),
+                     rd.add_dark_current(_flat, 0.5, 0.04, 0.3, seed=3))
+      and not np.array_equal(rd.add_dark_current(_flat, 0.5, 0.04, 0.3, seed=3),
+                             rd.add_dark_current(_flat, 0.5, 0.04, 0.3, seed=4)))
+_rows_dark = bench.dark_sweep(levels=(0.0, 0.20), spreads=(0.0,), n_views=2)
+check("a dark level with no spread moves the corner error by nothing at all",
+      abs(_rows_dark[0]["corner_median_px"] - _rows_dark[1]["corner_median_px"]) < 0.02,
+      [_r["corner_median_px"] for _r in _rows_dark])
+check("the README quotes the dark-current table",
+      all(line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                    "README.md")).read()
+          for line in bench.dark_markdown(bench.dark_sweep()).splitlines() if line.startswith("|")))
 
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own

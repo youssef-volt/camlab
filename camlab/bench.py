@@ -634,6 +634,7 @@ SECTION_KEYS = (
     ("rs", ("rs",)),
     ("rsfix", ("rs_fix", "rs_motion")),
     ("fpn", ("fpn",)),
+    ("dark", ("dark",)),
 )
 
 
@@ -691,6 +692,8 @@ def _table_markdown(key, rep):
         return out + [""]
     if key == "readout":
         return [readout_markdown(rep["readout"]), ""] if rep.get("readout") else []
+    if key == "dark":
+        return [dark_markdown(rep["dark"]), ""] if rep.get("dark") else []
     if key == "tilt":
         if not rep.get("tilt"):
             return []
@@ -1043,6 +1046,93 @@ def fpn_sweep(gain_sigmas=FPN_GAINS, offset_sigma=0.0, n_views=6, seed=7, noise=
                      "corner_median_px": float(np.median(err)) if err else None,
                      "corners_found_median": float(np.median(found)) if found else 0.0})
     return rows
+
+
+DARK_LEVELS = (0.0, 0.01, 0.05, 0.10, 0.20)
+DARK_SPREADS = (0.0, 0.10, 0.50)
+
+
+def dark_sweep(levels=DARK_LEVELS, spreads=DARK_SPREADS, exposure_s=0.02, n_views=6, seed=7,
+               noise=0.005, supersample=2):
+    """What a dark current costs, split into the pedestal and the pixel-to-pixel spread.
+
+    The Limits say the renderer has no dark current. It has one now (`render.add_dark_current`): the
+    thermal carriers a pixel collects with no light on it, ``rate * exposure`` of full scale, uniform
+    to within the sensor's own spread. The readout section already says what a uniform pedestal does
+    here - nothing, because every stage is a difference or a derivative - so this table carries both
+    halves at once: the same dark level with the spread switched off and at ten per cent of it. The
+    rate is derived from the level and the exposure, so a level means a level whatever the exposure,
+    and the control is the zero row: no dark current has to reproduce the numbers the rest of the file
+    already carries.
+    """
+    nx, ny, _ = BOARD
+    truth = rd.board_corners(nx, ny, BOARD[2])
+    rows = []
+    for level in levels:
+        for spread in spreads:
+            err, found = [], []
+            for k, v in enumerate(rd.tilt_views(tilt_deg=21, n=n_views, seed=seed)):
+                img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                                supersample=supersample)
+                img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+                img = rd.add_dark_current(img, level / exposure_s, exposure_s, spread, seed=seed)
+                pts = dt.find_corners(img)
+                found.append(len(pts))
+                grid, mask = dt.lattice(pts, nx, ny)
+                if grid is None:
+                    continue
+                ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+                tp, _ = pinhole.project(truth, TRUE_K, TRUE_DIST, v["R"], v["t"])
+                flat = mask.reshape(-1)
+                got = ref[flat]
+                near = np.linalg.norm(got[:, None, :] - tp[None, :, :], axis=2).argmin(axis=1)
+                err.append(float(np.median(np.linalg.norm(got - tp[near], axis=1))))
+            rows.append({"level": level, "spread": spread, "exposure_s": exposure_s,
+                         "views": n_views,
+                         "corner_median_px": float(np.median(err)) if err else None,
+                         "corners_found_median": float(np.median(found)) if found else 0.0})
+    return rows
+
+
+def dark_markdown(rows) -> str:
+    import textwrap
+    spreads = sorted({r["spread"] for r in rows})
+    out = ["| dark level | " + " | ".join("pixel spread %.0f%%" % (100.0 * s) for s in spreads)
+           + " | corners found, no spread |"]
+    out.append("| ---: | " + " | ".join("---:" for _ in spreads) + " | ---: |")
+    for level in sorted({r["level"] for r in rows}):
+        cells, found = [], 0.0
+        for s in spreads:
+            r = next(x for x in rows if x["level"] == level and x["spread"] == s)
+            cells.append("none" if r["corner_median_px"] is None
+                         else "%.3f px" % r["corner_median_px"])
+            if s == spreads[0]:
+                found = r["corners_found_median"]
+        out.append("| %.0f%% | %s | %.0f |" % (100.0 * level, " | ".join(cells), found))
+    out.append("")
+    flat = [r for r in rows if r["spread"] == 0.0]
+    spread = [r for r in rows if r["spread"] != 0.0]
+    worst_flat = max((r for r in flat if r["corner_median_px"] is not None),
+                     key=lambda r: r["corner_median_px"])
+    worst_spread = max((r for r in spread if r["corner_median_px"] is not None),
+                       key=lambda r: r["corner_median_px"])
+    def pick(level, spread):
+        return next(r for r in rows if r["level"] == level and r["spread"] == spread)
+    top = max(r["level"] for r in rows)
+    widest = max(r["spread"] for r in rows)
+    out.append(textwrap.fill(
+        "A dark current is a pedestal before it is anything else, and this pipeline is blind to "
+        "pedestals: uniform, the corner error is %.3f px with no dark at all and %.3f at %.0f%% of full "
+        "scale, which is the same number - every stage here is a difference or a derivative, so a "
+        "constant cancels. The spread is the half that could survive, because it is the same pattern in "
+        "every frame and no number of frames removes it, and at %.0f%% of the level the %.0f%% row costs "
+        "%.3f px and finds %.0f corners where the board has %d. That is the fixed-pattern section's ten "
+        "per cent offset sigma reached by another road, and it is the only part of a dark current a flat "
+        "field would take out." % (
+            pick(0.0, 0.0)["corner_median_px"], pick(top, 0.0)["corner_median_px"], 100.0 * top,
+            100.0 * widest, 100.0 * top, pick(top, widest)["corner_median_px"],
+            pick(top, widest)["corners_found_median"], BOARD[0] * BOARD[1]), width=92))
+    return "\n".join(out)
 
 
 def fpn_markdown(rows) -> str:
