@@ -668,6 +668,10 @@ def to_markdown(rep):
                          % (100.0 * r["ca_frac"], r["radial_bias_px"], r["corner_median_px"],
                             r["corners_found_median"]))
         lines.append("")
+    if rep.get("vignette_margin"):
+        lines += ["<!-- vignette-margin:start -->",
+                  vignette_margin_markdown(rep["vignette_margin"]),
+                  "<!-- vignette-margin:end -->", ""]
     if rep.get("views"):
         lines += ["| views | focal error | principal point error | k1 error | k2 error |",
                   "| --- | --- | --- | --- | --- |"]
@@ -997,6 +1001,74 @@ def vignette_markdown(rows):
         lines.append("| %s | %.2f | %.3f px | %.3f px | %.3f px |" % (
             "natural only" if r["stop_rolloff"] == 0.0 else "natural + %.0f%% stop" % (100 * r["stop_rolloff"]),
             r["corner_gain"], r["band_0_120_px"], r["band_120_200_px"], r["band_200_400_px"]))
+    return "\n".join(lines)
+
+
+def vignette_margin_sweep(sigmas=(0.02, 0.05, 0.10, 0.15, 0.20), n_views=6, seed=7,
+                          supersample=2, stop_rolloff=0.5):
+    """How much detection margin a lens's fall-off costs, against a whole-frame loss.
+
+    The Limits say the fall-off is a photometric effect whose cost is detection margin, "which this
+    board never runs out of". That is a claim about where the margin ends, and it can be measured by
+    turning the light down until the pipeline stops placing views. Three arms, the same views and
+    the same noise: the frame as rendered, the frame with the fall-off on, and a frame dimmed
+    everywhere by the gain the fall-off leaves at the corner. The third arm is the control - it is
+    the fall-off's own brightness loss without its gradient - so a cost that comes from the gradient
+    shows up as a difference between the second and the third.
+
+    A view counts as placed when the detector finds the board, the lattice labels it and the
+    homography assignment accepts it, which is the gate every table in this file passes through.
+    """
+    nx, ny, square = BOARD
+    truth = rd.board_corners(nx, ny, square)
+    gain = rd.vignetting_profile(TRUE_K, SIZE, natural=True,
+                                 stop_rolloff=stop_rolloff)["corner_gain"]
+    rows = []
+    for sigma in sigmas:
+        for arm in ("flat", "fall-off", "dimmed"):
+            found, placed, errs = [], 0, []
+            for k, v in enumerate(rd.tilt_views(tilt_deg=21, n=n_views, seed=seed)):
+                img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, square, SIZE,
+                                supersample=supersample)
+                # the lens attenuates the light, the sensor adds its own read noise afterwards: the
+                # gain goes on before the noise, which is the order that costs a dark corner its
+                # signal to noise ratio rather than scaling the noise down with it
+                if arm == "fall-off":
+                    img = rd.add_vignetting(img, TRUE_K, natural=True,
+                                            stop_rolloff=stop_rolloff)
+                elif arm == "dimmed":
+                    img = img * gain
+                img = rd.add_noise(img, sigma, seed=seed * 1000 + k)
+                pts = dt.find_corners(img)
+                found.append(len(pts))
+                grid, mask = dt.lattice(pts, nx, ny)
+                if grid is None:
+                    continue
+                grid, mask, _ = dt.assign_by_homography(pts, grid, mask)
+                if grid is None:
+                    continue
+                placed += 1
+                ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+                ref = np.where(np.isfinite(ref), ref, 0.0)
+                tp, _ = pinhole.project(truth, TRUE_K, TRUE_DIST, v["R"], v["t"])
+                keep = mask.reshape(-1)
+                d = np.linalg.norm(ref[keep][:, None, :] - tp[None, :, :], axis=2).min(axis=1)
+                errs.append(float(np.median(d)))
+            rows.append({"sigma": sigma, "arm": arm, "views": n_views,
+                         "corner_gain": 1.0 if arm == "flat" else gain,
+                         "found_median": float(np.median(found)),
+                         "placed": placed,
+                         "corner_median_px": float(np.median(errs)) if errs else None})
+    return rows
+
+
+def vignette_margin_markdown(rows):
+    lines = ["| read noise (rms) | arm | corner gain | corners found | views placed | corner error |",
+             "| ---: | --- | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.3f | %s | %.2f | %.0f | %d of %d | %s |" % (
+            r["sigma"], r["arm"], r["corner_gain"], r["found_median"], r["placed"], r["views"],
+            "%.3f px" % r["corner_median_px"] if r["corner_median_px"] is not None else "none"))
     return "\n".join(lines)
 
 

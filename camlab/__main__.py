@@ -137,6 +137,8 @@ def cmd_bench(args):
         rep["prism"] = bench.prism_sweep()
     if not args.only or "vignette" in args.only:
         rep["vignette"] = bench.vignette_sweep()
+    if not args.only or "vignette_margin" in args.only:
+        rep["vignette_margin"] = bench.vignette_margin_sweep()
     if not args.only or "exposure" in args.only:
         rep["exposure"] = bench.exposure_sweep()
     if not args.only or "k3" in args.only:
@@ -193,7 +195,7 @@ def main():
 
     b = sub.add_parser("bench", help="every table in the README, into results/")
     b.add_argument("--out", default="results")
-    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "prism", "rs", "rsfix", "exposure"])
+    b.add_argument("--only", nargs="+", choices=["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure"])
     b.add_argument("--seeds", type=int, default=3, help="seeds per row, starting at 0")
     b.add_argument("--views", type=int, default=8, help="views per calibration in the sweeps")
     b.set_defaults(func=cmd_bench)

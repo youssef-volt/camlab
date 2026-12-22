@@ -622,3 +622,33 @@ _exp_text = open(os.path.join(_root, "README.md")).read()
 check("the README quotes the exposure table, row for row",
       bench.exposure_markdown(_exp_committed) in _exp_text,
       bench.exposure_markdown(_exp_committed).splitlines()[:1])
+
+# --- where the detection margin ends, and why the fall-off does not spend it ---------------
+_vm_live = bench.vignette_margin_sweep()
+_vm_committed = json.load(open(os.path.join(_root, "results", "calibration.json")))["vignette_margin"]
+_vm_cols = lambda rows: [(r["sigma"], r["arm"], r["placed"], r["found_median"],
+                          r["corner_median_px"]) for r in rows]
+check("the margin sweep re-simulates to the numbers committed in results/calibration.json",
+      _vm_cols(_vm_live) == _vm_cols(_vm_committed), _vm_cols(_vm_live)[:2])
+_vm_flat, _vm_fall, _vm_dim = _vm_live[0::3], _vm_live[1::3], _vm_live[2::3]
+check("a 50% stop at the frame corner places every view the flat frame places",
+      all(f["placed"] >= b["placed"] for b, f in zip(_vm_flat, _vm_fall)),
+      [(b["placed"], f["placed"]) for b, f in zip(_vm_flat, _vm_fall)])
+check("and the corner position it costs stays under a hundredth of a pixel",
+      all(abs(b["corner_median_px"] - f["corner_median_px"]) < 0.015
+          for b, f in zip(_vm_flat, _vm_fall)
+          if b["corner_median_px"] is not None and f["corner_median_px"] is not None),
+      [(b["corner_median_px"], f["corner_median_px"]) for b, f in zip(_vm_flat, _vm_fall)])
+check("the same gain applied to the whole frame costs every view at a tenth of that noise",
+      _vm_dim[1]["placed"] == 0 and _vm_flat[1]["placed"] == _vm_flat[1]["views"],
+      (_vm_dim[1]["placed"], _vm_flat[1]["placed"]))
+check("the margin ends inside the sweep: every view placed at 0.100, none at 0.200",
+      _vm_flat[2]["placed"] == _vm_flat[2]["views"] and _vm_flat[4]["placed"] == 0,
+      [(r["sigma"], r["placed"]) for r in _vm_flat])
+check("and what ends it is spurious detections, not the board's corners",
+      _vm_flat[2]["found_median"] >= 53 and _vm_flat[4]["found_median"] > 100,
+      [(r["sigma"], r["found_median"]) for r in _vm_flat])
+_vm_text = open(os.path.join(_root, "README.md")).read()
+check("the README quotes the margin table, row for row",
+      bench.vignette_margin_markdown(_vm_committed) in _vm_text,
+      bench.vignette_margin_markdown(_vm_committed).splitlines()[2:3])

@@ -33,6 +33,7 @@ PARTS = [
     "# a fifth distortion term the fit does not have",           # 6
     "# vignetting: the cosine-fourth law",                       # 7
     "# --- a finite exposure: the smear the renderer did not have",  # 8
+    "# --- where the detection margin ends, and why the fall-off does not spend it",  # 9
 ]
 
 def tail(part):

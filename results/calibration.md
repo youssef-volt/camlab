@@ -74,6 +74,26 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.20% | +0.023 px | 0.107 px | 54 |
 | 0.40% | +0.049 px | 0.109 px | 54 |
 
+<!-- vignette-margin:start -->
+| read noise (rms) | arm | corner gain | corners found | views placed | corner error |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 0.020 | flat | 1.00 | 54 | 6 of 6 | 0.107 px |
+| 0.020 | fall-off | 0.29 | 54 | 6 of 6 | 0.101 px |
+| 0.020 | dimmed | 0.29 | 53 | 6 of 6 | 0.119 px |
+| 0.050 | flat | 1.00 | 54 | 6 of 6 | 0.119 px |
+| 0.050 | fall-off | 0.29 | 54 | 6 of 6 | 0.128 px |
+| 0.050 | dimmed | 0.29 | 82 | 0 of 6 | none |
+| 0.100 | flat | 1.00 | 53 | 6 of 6 | 0.133 px |
+| 0.100 | fall-off | 0.29 | 53 | 6 of 6 | 0.133 px |
+| 0.100 | dimmed | 0.29 | 700 | 0 of 6 | none |
+| 0.150 | flat | 1.00 | 59 | 2 of 6 | 0.169 px |
+| 0.150 | fall-off | 0.29 | 60 | 2 of 6 | 0.174 px |
+| 0.150 | dimmed | 0.29 | 1051 | 0 of 6 | none |
+| 0.200 | flat | 1.00 | 130 | 0 of 6 | none |
+| 0.200 | fall-off | 0.29 | 131 | 0 of 6 | none |
+| 0.200 | dimmed | 0.29 | 1219 | 0 of 6 | none |
+<!-- vignette-margin:end -->
+
 | views | focal error | principal point error | k1 error | k2 error |
 | --- | --- | --- | --- | --- |
 | 4 | 0.88 px | 2.18 px | 0.0061 | 0.0327 |

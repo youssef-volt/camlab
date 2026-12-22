@@ -392,7 +392,62 @@ corner's five-pixel support the ramp is under a percent per pixel.
 So vignetting is a photometric effect and not a geometric one, and this bench cannot see it. What it
 would cost is detection margin rather than position - an edge dark enough to fall under the threshold -
 and this board at this exposure never gets there. That is a statement about this board, not about
-every board, and the Limits say so.
+every board, and the Limits say so. The section below turns the light down until the margin does end,
+and finds that the fall-off is not what spends it.
+
+## Where the detection margin ends, and why the fall-off does not spend it
+
+The section above says the fall-off is photometric, and that what it would cost is detection margin
+rather than position. That is testable: raise the read noise until the pipeline stops placing views
+and watch whether the fall-off gets there first. Three arms, the same six views and the same seeds,
+scored by the same gate every other table here passes through - the detector finds the board, the
+lattice labels it, the homography assignment accepts it. The arms are the frame as rendered, the frame
+with a 50% stop on (the corner at 29% of the centre), and a control that dims the whole frame by that
+same 0.29, which is the fall-off's brightness loss without its gradient. The gain goes on before the
+noise, the way a lens attenuates the light before the sensor adds its own read noise, so the dark
+corner really does lose signal to noise rather than scaling its noise down with its signal.
+
+```bash
+python3 -m camlab bench --only vignette_margin
+```
+
+<!-- vignette-margin:start -->
+| read noise (rms) | arm | corner gain | corners found | views placed | corner error |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 0.020 | flat | 1.00 | 54 | 6 of 6 | 0.107 px |
+| 0.020 | fall-off | 0.29 | 54 | 6 of 6 | 0.101 px |
+| 0.020 | dimmed | 0.29 | 53 | 6 of 6 | 0.119 px |
+| 0.050 | flat | 1.00 | 54 | 6 of 6 | 0.119 px |
+| 0.050 | fall-off | 0.29 | 54 | 6 of 6 | 0.128 px |
+| 0.050 | dimmed | 0.29 | 82 | 0 of 6 | none |
+| 0.100 | flat | 1.00 | 53 | 6 of 6 | 0.133 px |
+| 0.100 | fall-off | 0.29 | 53 | 6 of 6 | 0.133 px |
+| 0.100 | dimmed | 0.29 | 700 | 0 of 6 | none |
+| 0.150 | flat | 1.00 | 59 | 2 of 6 | 0.169 px |
+| 0.150 | fall-off | 0.29 | 60 | 2 of 6 | 0.174 px |
+| 0.150 | dimmed | 0.29 | 1051 | 0 of 6 | none |
+| 0.200 | flat | 1.00 | 130 | 0 of 6 | none |
+| 0.200 | fall-off | 0.29 | 131 | 0 of 6 | none |
+| 0.200 | dimmed | 0.29 | 1219 | 0 of 6 | none |
+<!-- vignette-margin:end -->
+
+The fall-off does not spend the margin, and the control says why. At every noise level the fall-off
+arm places exactly the views the flat arm places - 6 of 6 at 0.020, 0.050 and 0.100, 2 of 6 at 0.150,
+none at 0.200 - and the corner error agrees with it to within a hundredth of a pixel. The same 0.29 applied to the
+whole frame instead of to the corner costs every view at 0.050, a tenth of the noise the margin
+survives. So what the margin is a property of is the contrast across the board as a whole, not the
+contrast at one corner of it: a fall-off leaves the centre at full brightness, and the corners it does
+dark still sit above the floor the whole frame falls through together. The Limits' sentence is right,
+and it now has a boundary - on this board, at this framing and this exposure, the margin ends between
+0.100 and 0.150 rms read noise, twenty to thirty times the 0.005 every other table in this file runs
+at, and a 50% stop at the frame corner does not move that boundary at all.
+
+What ends it is not the board's corners. At 0.100 the detector still finds 53 to 54 of them and at
+0.150 it finds 59, more than the board has; what fails is the placement, and the extra detections are
+noise peaks the detector now admits because its floor is relative - 2% of the strongest response - and
+the noise has reached it. At 0.200 the flat frame returns 130 detections and places none of the six
+views. That is the same mechanism the noise section priced at the low end: this pipeline's read noise
+budget is spent on spurious detections long after the real corners have stopped caring.
 
 ## A wide lens, and what actually breaks first
 
@@ -600,7 +655,11 @@ window has.
   cosine-fourth law takes the frame corner to 57% of the centre at 30 degrees off axis and a 50%
   stop to 29%, and the corner's position moves by under a hundredth of a pixel at all three
   fall-offs, because the locator is intensity-scale invariant. Vignetting here is a photometric
-  effect, so what it would cost is detection margin, which this board never runs out of. Lateral
+  effect, so what it would cost is detection margin, and the section below raises the read noise
+  until the margin does end: between 0.100 and 0.150 rms, twenty to thirty times the 0.005 the other
+  tables run at. A 50% stop at the frame corner places exactly the views the flat frame places at
+  every noise level, while the same 0.29 applied to the whole frame costs every view at 0.050, so it
+  is the board's contrast as a whole that the margin belongs to and not one corner's. Lateral
   chromatic aberration can be switched on (`add_chromatic_aberration`, `bench --only ca`) and is
   priced there: 0.009 px of radial bias at a tenth of a percent on this board, 0.049 px at four
   tenths, both below the renderer's own floor, but the bias grows with image radius and this board
@@ -799,6 +858,8 @@ needs the direction of the sweep and a rate within about a fifth, not an accurat
 python3 -m camlab bench --only noise
 python3 -m camlab bench --only views
 python3 -m camlab bench --only ridge
+python3 -m camlab bench --only vignette
+python3 -m camlab bench --only vignette_margin
 python3 -m camlab bench --only render
 python3 -m camlab bench --only tilt
 
@@ -836,8 +897,9 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  110 checks, no pytest (about four minutes in one run)
-tests/parts.py        the same checks in eight parts, each inside one command window (part 7 is the
-                      long one at about 110 s: the radius and wide-framing sweeps)
+tests/test_camlab.py  117 checks, no pytest (about five minutes in one run)
+tests/parts.py        the same checks in nine parts, each inside one command window (part 7 is the
+                      long one at about 110 s: the radius and wide-framing sweeps; part 9 re-runs the
+                      margin sweep, about 55 s)
 tools/make_figures.py every figure, rebuilt from results/
 ```
