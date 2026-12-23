@@ -858,6 +858,35 @@ python3 -m camlab bench --only fisheye_model
 ```
 
 <!-- fisheye_model:start -->
+| camera distance | frame | model | the field it spans | views placed | residual | focal length error | k1 | k2 |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00x | equidistant | pinhole | 20 deg | 12 | 0.099 px | 0.17 px | -0.333 | +0.181 |
+| 1.00x | equidistant | fisheye | 20 deg | 12 | 0.099 px | 0.19 px | -0.002 | +0.010 |
+| 1.00x | pinhole | pinhole | 21 deg | 12 | 0.095 px | 0.58 px | +0.123 | -0.043 |
+| 1.00x | pinhole | fisheye | 21 deg | 12 | 0.095 px | 0.58 px | +0.456 | +0.224 |
+| 0.80x | equidistant | pinhole | 30 deg | 12 | 0.093 px | 0.14 px | -0.327 | +0.148 |
+| 0.80x | equidistant | fisheye | 30 deg | 12 | 0.093 px | 0.07 px | +0.000 | +0.000 |
+| 0.80x | pinhole | pinhole | 31 deg | 9 | 0.096 px | 0.69 px | +0.123 | -0.051 |
+| 0.80x | pinhole | fisheye | 31 deg | 9 | 0.096 px | 0.68 px | +0.455 | +0.224 |
+| 0.60x | equidistant | pinhole | 57 deg | 4 | 0.101 px | 0.06 px | -0.307 | +0.105 |
+| 0.60x | equidistant | fisheye | 57 deg | 4 | 0.095 px | 0.12 px | +0.004 | -0.001 |
+| 0.60x | pinhole | pinhole | 57 deg | 7 | 0.096 px | 1.15 px | +0.120 | -0.040 |
+| 0.60x | pinhole | fisheye | 57 deg | 7 | 0.097 px | 0.92 px | +0.444 | +0.259 |
+
+The fisheye model returns k1 = +0.004 on the fisheye frame where the pinhole model returns
+-0.307, and the truth is 0 - so the projection the four-term model was absorbing is a term
+it can name now, and the number it names is the right one at every distance in the table.
+The residual does not move: 0.101 px for the pinhole fit and 0.095 for the fisheye one on
+the same frame, which is the section above's finding restated from the other side. A
+residual cannot tell you a model is wrong; only a model that is right can. The control is
+the pinhole frame: there the pinhole model returns k1 = +0.123, which is the truth this
+package rendered with, at all three distances - so the new code path did not disturb the fit
+that was already right. The fisheye model on that same frame returns +0.456 with the same
+residual, and that number is not a mistake: the two coefficient sets are not comparable,
+because the same lens written as a theta-polynomial is a different number from the same lens
+written as a radius-polynomial. So a fisheye k1 read off a rectilinear frame means nothing
+on its own, and the only row where the fisheye coefficient can be checked against a truth is
+the frame drawn as a fisheye, where the truth is zero.
 <!-- fisheye_model:end -->
 
 
