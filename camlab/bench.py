@@ -1629,7 +1629,12 @@ def wide_k3_sweep(scales=WIDE_SCALES, k3s=WIDE_K3S, n_views=12, seed=0, noise=0.
 WIDE_SMALL_BOARDS = ((5, 4, 0.025), (7, 5, 0.025))
 
 
-def wide_small_board_sweep(scales=(0.5, 0.35), boards=((5, 4, 0.025),),
+#: three boards with the same 125 mm footprint and different square counts: 5, 7 and 9 across. The
+#: density is the variable, so the physical size of the board is held fixed.
+SMALL_BOARDS = ((5, 4, 0.025), (7, 6, 0.01786), (9, 8, 0.01389))
+
+
+def wide_small_board_sweep(scales=(0.5, 0.35), boards=SMALL_BOARDS,
                            k3s=(0.0, 0.15), n_views=8, seed=0, noise=0.005):
     """The wide framing the Limits said was untested, with a board that fits inside it.
 

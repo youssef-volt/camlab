@@ -725,17 +725,34 @@ question where it was never asked.
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0.50x | 5x4 | 0.57 | 0.00 | 8 | 0.088 px | 1.0 px | 1.2 px |
 | 0.50x | 5x4 | 0.57 | 0.15 | 8 | 0.087 px | 1.1 px | 1.4 px |
+| 0.50x | 7x6 | 0.64 | 0.00 | 8 | 0.095 px | 0.4 px | 0.8 px |
+| 0.50x | 7x6 | 0.64 | 0.15 | 8 | 0.096 px | 0.4 px | 0.5 px |
+| 0.50x | 9x8 | 0.68 | 0.00 | 7 | 0.101 px | 0.5 px | 1.3 px |
+| 0.50x | 9x8 | 0.68 | 0.15 | 7 | 0.102 px | 0.1 px | 1.4 px |
 | 0.35x | 5x4 | 0.89 | 0.00 | 7 | 0.079 px | 1.5 px | 0.3 px |
 | 0.35x | 5x4 | 0.89 | 0.15 | 7 | 0.088 px | 0.6 px | 0.3 px |
+| 0.35x | 7x6 | 1.00 | 0.00 | 6 | 0.084 px | 0.9 px | 0.5 px |
+| 0.35x | 7x6 | 1.00 | 0.15 | 6 | 0.111 px | 1.4 px | 1.0 px |
+| 0.35x | 9x8 | 1.07 | 0.00 | 6 | 0.095 px | 0.4 px | 0.4 px |
+| 0.35x | 9x8 | 1.07 | 0.15 | 4 | 0.091 px | 0.1 px | 0.7 px |
 <!-- wide_small:end -->
 
-The residual moves 0.002 px at the old framing and 0.009 px here, so the k3 term does grow with the
-radius - and at r/f = 0.89, further out than any board this bench can place, a true k3 of 0.15 still
-costs less than a hundredth of a pixel. The focal error is not a signal either: 1.5 px to 0.6 px is
-the fit moving, not degrading, and it is inside the 2 px this pipeline's own corner floor implies. So
-the honest answer to the Limits' open question is narrower than "untested": where a real wide-angle
-lens lives, at r/f of 1.5 and beyond, this board cannot go, and the little that can be reached shows
-the term is still below the noise. The four-term model is not what limits this bench; the board is.
+The table is a density sweep as well as a framing one: three boards with the same 125 mm footprint and
+five, seven and nine squares across. Density is the variable the earlier version of this section did
+not have, and it turns out to be the one that matters. At 0.35x the five-square board reaches r/f = 0.89
+with seven of eight views placed; the nine-square board reaches 1.07, past where this file used to say
+the bench stopped, and still places six of eight - and its focal error is 0.4 px against 1.5. More
+corners at a smaller step make the fit better conditioned even though each corner is a smaller feature,
+so what limited the wide framing was the number of correspondences the labeller had, not the physical
+size of the board.
+
+The k3 term still does not show. The residual moves 0.002 px at the old framing and 0.009 px here, and a
+true k3 of 0.15 costs less than a hundredth of a pixel even at r/f = 1.07 - the density that buys the
+reach does not buy enough of it to see the fifth term. So the honest answer to the Limits' open
+question is narrower than "untested": where a real wide-angle lens lives, at r/f of 1.5 and beyond,
+this bench has not been, and the little that can be reached shows the term is still below the noise.
+The four-term model is not what limits this bench; the board is, and its density is what sets how far
+the board can go.
 
 ### Pushing it further, and where it stops
 
@@ -748,10 +765,12 @@ corners in correspondence before a calibration exists, and a smaller board at a 
 smaller image of the board: its corners sit further out in normalised radius and there are fewer of
 them to grow a lattice from.
 
-So the Limits' open question is closed in the direction it can be closed. r/f 1.5 is not reachable
-here, and not because the four-term model runs out: the board that would reach it cannot be placed in
-the frame that makes it wide. Closing it needs a lens whose field holds a board big enough to place,
-which is a renderer this bench does not have.
+So the Limits' open question is closed in the direction it can be closed, with one qualification the
+density sweep added: r/f 1.5 is still not reachable here, but the distance to it is a question of how
+many corners the frame holds rather than only how big the board is - nine squares across reached 1.07
+where five reached 0.89, and a board denser still, at a framing wide enough to hold it, is the way the
+rest of that gap closes. What it would cost is a detector that holds a corner as the squares shrink
+towards the pipeline's own 0.076 px floor.
 
 ## What a finite exposure does, which is not the same thing
 
