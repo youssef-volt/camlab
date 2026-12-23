@@ -136,6 +136,31 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.35x | 245 px | 341 px | 1.39 | 0.06 | 2 | calibration failed | - | - |
 | 0.35x | 245 px | 341 px | 1.39 | 0.15 | 1 | calibration failed | - | - |
 
+| camera distance, against the ring | projection | the field the board spans | corners, median error | views placed | residual | focal length error | k1 | k2 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00x | equidistant | 20 deg | 0.122 px | 12 | 0.099 px | 0.17 px (0.0%) | -0.33 | 0.18 |
+| 1.00x | pinhole | 21 deg | 0.112 px | 12 | 0.095 px | 0.58 px (0.1%) | 0.12 | -0.04 |
+| 0.80x | equidistant | 30 deg | 0.113 px | 12 | 0.093 px | 0.14 px (0.0%) | -0.33 | 0.15 |
+| 0.80x | pinhole | 31 deg | 0.110 px | 9 | 0.096 px | 0.69 px (0.2%) | 0.12 | -0.05 |
+| 0.60x | equidistant | 57 deg | 0.120 px | 4 | 0.101 px | 0.06 px (0.0%) | -0.31 | 0.10 |
+| 0.60x | pinhole | 57 deg | 0.106 px | 7 | 0.096 px | 1.15 px (0.3%) | 0.12 | -0.04 |
+| 0.45x | equidistant | - | - | 0 | the fit declined | - | - | - |
+| 0.45x | pinhole | 57 deg | 0.100 px | 4 | 0.084 px | 1.84 px (0.5%) | 0.12 | -0.04 |
+
+The pinhole rows are the control, and they land where every other table does: corners at
+0.10 to 0.11 px, k1 within 0.003 of the true 0.12, focal length to 1.8 px. Through the
+fisheye projection the corners are just as good - 0.11 to 0.12 px - so the locator does not
+care that the frame is a different projection, and the number that does move is the
+distortion: k1 comes back -0.33 at 20 degrees, -0.33 at 30 and -0.31 at 57, where the frame
+was drawn with no distortion terms at all, and the residual does not move with it - 0.093 to
+0.101 px against the pinhole's 0.084 to 0.096. The fit is not merely blind to the wrong
+projection; it is fractionally better under it, which is the part that would bite: a reader
+would take that k1 as the lens's, and a rectification built on it puts the frame's own
+corner at 0.80 of the radius the frame actually has. The field is where the question stops
+being answerable: 57 degrees is the frame's own corner at this focal length, and one step
+closer in the labeller places no view at all, so a lens that really puts 180 degrees in the
+frame is still past the point where this bench can price its absence.
+
 | supersamples | seeds | mean corner error | 95% interval | min | max |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2 | 12 | 0.138 px | +/- 0.007 px | 0.122 px | 0.158 px |

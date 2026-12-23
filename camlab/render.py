@@ -50,7 +50,7 @@ def look_at(eye, target, up=(0.0, 1.0, 0.0)):
 
 
 def render(K, dist, R, t, nx, ny, square_m, size, supersample=2, background=0.35,
-           block_rows=None):
+           block_rows=None, projection="pinhole"):
     """Render one view. Returns a float image in [0, 1], rows first (v, u).
 
     ``block_rows`` renders the image in horizontal strips and writes each one into the output, so
@@ -64,20 +64,51 @@ def render(K, dist, R, t, nx, ny, square_m, size, supersample=2, background=0.35
         for v0 in range(0, height, block_rows):
             rows = min(block_rows, height - v0)
             out[v0:v0 + rows] = _render_strip(K, dist, R, t, nx, ny, square_m, width, rows,
-                                              supersample, background, v_offset=v0)
+                                              supersample, background, v_offset=v0,
+                                              projection=projection)
         return out
-    return _render_strip(K, dist, R, t, nx, ny, square_m, width, height, supersample, background)
+    return _render_strip(K, dist, R, t, nx, ny, square_m, width, height, supersample, background,
+                         projection=projection)
+
+
+def project_equidistant(pts3d, K, R, t):
+    """Where the equidistant projection puts a 3D point, in pixels.
+
+    ``pinhole.project`` is the wrong answer for a frame ``render`` drew with ``r = f theta``: the
+    pixel radius is the angle, not its tangent, so scoring a fisheye frame against a pinhole
+    projection scores the projection difference as if it were a corner error. This is the forward
+    map of the same model, so a detected corner can be compared with the corner that was drawn.
+    """
+    pts3d = np.asarray(pts3d, dtype=float)
+    cam = (R @ pts3d.T).T + t
+    xy = np.hypot(cam[:, 0], cam[:, 1])
+    theta = np.arctan2(xy, cam[:, 2])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        scale = np.where(xy > 1e-12, K[0, 0] * theta / xy, 0.0)
+    return np.stack([K[0, 2] + cam[:, 0] * scale, K[1, 2] + cam[:, 1] * scale], axis=1)
 
 
 def _render_strip(K, dist, R, t, nx, ny, square_m, width, height, supersample, background,
-                  v_offset=0):
+                  v_offset=0, projection="pinhole"):
     """One strip of rows, starting at pixel row ``v_offset``."""
     ss = int(supersample)
     us = (np.arange(width * ss) + 0.5) / ss
     vs = (np.arange(height * ss) + 0.5) / ss + v_offset
     uu, vv = np.meshgrid(us, vs)
     uv_d = np.stack([(uu - K[0, 2]) / K[0, 0], (vv - K[1, 2]) / K[1, 1]], axis=-1)
-    uv = pinhole.undistort(uv_d, dist)
+    if projection == "pinhole":
+        uv = pinhole.undistort(uv_d, dist)
+    elif projection == "equidistant":
+        #: a fisheye: the pixel radius *is* the angle, ``r = f theta``, so the ray's tangent is
+        #: ``tan(theta)`` and the radius of the pinhole-equivalent image is that tangent. The
+        #: distortion coefficients are not applied - this is a different projection and not a bigger
+        #: set of them, which is the point of the section that uses it.
+        r = np.sqrt(uv_d[..., 0] ** 2 + uv_d[..., 1] ** 2)
+        theta = np.minimum(r, 1.5)
+        scale = np.where(r > 1e-9, np.tan(theta) / np.maximum(r, 1e-9), 1.0)
+        uv = uv_d * scale[..., None]
+    else:
+        raise ValueError("unknown projection %r" % (projection,))
     rays = np.stack([uv[..., 0], uv[..., 1], np.ones_like(uv[..., 0])], axis=-1)
     Rinv = R.T
     dirs = rays @ Rinv.T

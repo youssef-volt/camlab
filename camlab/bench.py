@@ -5,6 +5,7 @@ through a known camera, runs the same detection and calibration the tool ships, 
 reports the error in the intrinsics and the distortion against the truth. Nothing is
 tuned per experiment: the same code path produces every row.
 """
+import math
 import numpy as np
 import textwrap
 
@@ -20,7 +21,8 @@ BOARD = (9, 6, 0.025)
 def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=SIZE,
             diag=False, bad_view=None, bad_jitter_px=0.0, *, include_view_indices=False,
             lattice_diag=False, rs_row_time_s=0.0, rs_omega_rad_s=0.0,
-            noise_model="gauss", exposure=1.0, full_well_e=20000.0, read_sigma=0.0):
+            noise_model="gauss", exposure=1.0, full_well_e=20000.0, read_sigma=0.0,
+            projection="pinhole"):
     """Render the views and detect the corners: the input side of the pipeline.
 
     The corner error is measured against the nearest true corner rather than against the
@@ -47,7 +49,8 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
                                     omega_rad_s=sign * rs_omega_rad_s,
                                     supersample=supersample)
         else:
-            img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample)
+            img = rd.render(K, dist, v["R"], v["t"], nx, ny, square, size, supersample=supersample,
+                            projection=projection)
         if exposure != 1.0:
             # a dimmer exposure of the same board: fewer electrons, same geometry
             img = img * exposure
@@ -89,7 +92,13 @@ def observe(K, dist, views, noise=0.0, seed=0, supersample=2, board=BOARD, size=
             # a bad image: the corners are found but scattered, which is what a smudged target or a
             # badly focused one looks like. A whole-board shift would not do: the pose absorbs it.
             ref = ref + rng.normal(0.0, bad_jitter_px, ref.shape)
-        truth_px, _ = pinhole.project(truth_all, K, dist, v["R"], v["t"])
+        #: the truth has to be projected the way the frame was drawn. A fisheye frame scored
+        #: against a pinhole projection reports the projection difference as a corner error, which
+        #: is a wrong answer about the locator rather than a measurement of it.
+        if projection == "equidistant":
+            truth_px = rd.project_equidistant(truth_all, K, v["R"], v["t"])
+        else:
+            truth_px, _ = pinhole.project(truth_all, K, dist, v["R"], v["t"])
         flat = mask.reshape(-1)
         got = ref[flat]
         d = np.linalg.norm(got[:, None, :] - truth_px[None, :, :], axis=2).min(axis=1)
@@ -173,7 +182,14 @@ def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOAR
     pxs, masks, corner_err, view_indices = observe(K, dist, views, noise=noise, seed=seed,
                                                    board=board, include_view_indices=True, **kw)
     board_xy = rd.board_corners(board[0], board[1], board[2])[:, :2]
-    view_info = {"views_used": len(pxs), "view_indices": view_indices,
+    #: how much field angle the board's own corners reach in this frame, in radians: the pixel
+    #: radius over the focal length, which is the angle itself for the equidistant projection
+    theta_max = 0.0
+    for px in pxs:
+        if len(px):
+            theta_max = max(theta_max, float(np.max(np.hypot(px[:, 0] - K[0, 2],
+                                                             px[:, 1] - K[1, 2]))) / K[0, 0])
+    view_info = {"views_used": len(pxs), "view_indices": view_indices, "theta_max": theta_max,
                  "views_unlabelled": sorted(set(range(len(views))) - set(view_indices))}
     if len(pxs) < 4:
         return {**view_info, "ok": False}
@@ -630,6 +646,7 @@ SECTION_KEYS = (
     ("k3", ("k3",)),
     ("widesmall", ("wide_small_board",)),
     ("wide", ("wide_k3",)),
+    ("fisheye", ("fisheye",)),
     ("seeds", ("render_seeds",)),
     ("rs", ("rs",)),
     ("rsfix", ("rs_fix", "rs_motion")),
@@ -759,6 +776,8 @@ def _table_markdown(key, rep):
         return [wide_small_board_markdown(rep["wide_small_board"]), ""] if rep.get("wide_small_board") else []
     if key == "wide_k3":
         return [wide_k3_markdown(rep["wide_k3"]), ""] if rep.get("wide_k3") else []
+    if key == "fisheye":
+        return [fisheye_markdown(rep["fisheye"]), ""] if rep.get("fisheye") else []
     if key == "render_seeds":
         return [render_seed_markdown(rep["render_seeds"]), ""] if rep.get("render_seeds") else []
     if key == "rs":
@@ -770,6 +789,96 @@ def _table_markdown(key, rep):
         return (["<!-- rs_motion:start -->", rs_motion_error_markdown(rep["rs_motion"]),
                  "<!-- rs_motion:end -->", ""] if rep.get("rs_motion") else [])
     raise KeyError(key)
+
+
+#: how much of the ring's distance the camera is brought in by, which is what sets the field angle a
+#: frame covers: the ring itself, then closer, until the board stops fitting in the frame
+FISHEYE_DISTANCES = (1.0, 0.8, 0.6, 0.45)
+
+
+def fisheye_sweep(distances=FISHEYE_DISTANCES, n_views=12, seed=0, noise=0.005,
+                  focal_px=400.0):
+    """What a fisheye frame does to a pipeline that has no fisheye model - and what stops it first.
+
+    The Limits say there is no fisheye model, only k1, k2, p1 and p2. The renderer can now produce
+    one (`projection="equidistant"`, ``r = f theta``), so the question is answerable by fitting the
+    four-term pinhole model to a fisheye frame. What decides whether the question bites is the field
+    angle the board covers, and that is set by how close the camera is rather than by the focal
+    length: at the ring's own distance the board spans 20 degrees, and bringing the camera in is what
+    widens it.
+
+    Two controls. The pinhole row is the same frame through the projection every other table uses, so
+    it has to come back with the pipeline's own numbers; and the field angle is measured from the
+    corners that were actually detected, not from the geometry that was asked for.
+    """
+    base = rd.default_views(n=n_views, seed=seed + 7)
+    K = np.array([[focal_px, 0.0, TRUE_K[0, 2]], [0.0, focal_px, TRUE_K[1, 2]], [0.0, 0.0, 1.0]])
+    rows = []
+    for scale in distances:
+        views = [dict(v, t=v["t"] * scale) for v in base]
+        for projection in ("equidistant", "pinhole"):
+            r = one(K=K, noise=noise, n_views=n_views, seed=seed, views=views,
+                    projection=projection)
+            rows.append({"scale": scale, "projection": projection,
+                         "field_deg": math.degrees(r.get("theta_max", 0.0)) if r.get("theta_max")
+                         else None,
+                         "ok": r.get("ok", False), "views_used": r.get("views_used", 0),
+                         "rms_px": r.get("rms_px"), "focal_err_px": r.get("focal_err_px"),
+                         "focal_err_pct": (100.0 * r["focal_err_px"] / focal_px)
+                         if r.get("ok") else None,
+                         "k1": r["dist"][0] if r.get("ok") else None,
+                         "k2": r["dist"][1] if r.get("ok") else None,
+                         "corner_median_px": r.get("corner_median_px")})
+    return rows
+
+
+def fisheye_markdown(rows) -> str:
+    import textwrap
+    out = ["| camera distance, against the ring | projection | the field the board spans | corners, median error | views placed | residual | focal length error | k1 | k2 |",
+           "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        field = "-" if r["field_deg"] is None else "%.0f deg" % r["field_deg"]
+        if not r["ok"]:
+            out.append("| %.2fx | %s | %s | - | %d | the fit declined | - | - | - |" % (
+                r["scale"], r["projection"], field, r["views_used"]))
+            continue
+        out.append("| %.2fx | %s | %s | %.3f px | %d | %.3f px | %.2f px (%.1f%%) | %.2f | %.2f |" % (
+            r["scale"], r["projection"], field, r["corner_median_px"], r["views_used"],
+            r["rms_px"], r["focal_err_px"], r["focal_err_pct"], r["k1"], r["k2"]))
+    out.append("")
+    eq = [r for r in rows if r["projection"] == "equidistant"]
+    pin = [r for r in rows if r["projection"] == "pinhole"]
+    placed = [r for r in eq if r["ok"]]
+    last = placed[-1]
+    out.append(textwrap.fill(
+        "The pinhole rows are the control, and they land where every other table does: corners at "
+        "%.2f to %.2f px, k1 within %.3f of the true %.2f, focal length to %.1f px. Through the "
+        "fisheye projection the corners are just as good - %.2f to %.2f px - so the locator does not "
+        "care that the frame is a different projection, and the number that does move is the "
+        "distortion: k1 comes back %.2f at %.0f degrees, %.2f at %.0f and %.2f at %.0f, where the "
+        "frame was drawn with no distortion terms at all, and the residual does not move with it - "
+        "%.3f to %.3f px against the pinhole's %.3f to %.3f. The fit is not merely blind to the "
+        "wrong projection; it is fractionally better under it, which is the part that would bite: a "
+        "reader would take that k1 as the lens's, and a rectification built on it puts the frame's "
+        "own corner at %.2f of the radius the frame actually has. The field is where the question "
+        "stops being answerable: %.0f degrees is the frame's own corner at this focal length, and "
+        "one step closer in the labeller places no view at all, so a lens that really puts 180 "
+        "degrees in the frame is still past the point where this bench can price its absence."
+        % (min(r["corner_median_px"] for r in pin), max(r["corner_median_px"] for r in pin),
+           max(abs(r["k1"] - TRUE_DIST[0]) for r in pin), TRUE_DIST[0],
+           max(r["focal_err_px"] for r in pin),
+           min(r["corner_median_px"] for r in placed), max(r["corner_median_px"] for r in placed),
+           eq[0]["k1"], eq[0]["field_deg"], eq[1]["k1"], eq[1]["field_deg"],
+           last["k1"], last["field_deg"],
+           min(r["rms_px"] for r in placed), max(r["rms_px"] for r in placed),
+           min(r["rms_px"] for r in pin), max(r["rms_px"] for r in pin),
+           1.0 + last["k1"] + last["k2"], last["field_deg"]), width=92))
+    return "\n".join(out)
+
+
+def n_views_of(rows):
+    """The number of views the sweep asked for, taken from the row that placed the most."""
+    return max((r["views_used"] for r in rows), default=0)
 
 
 def to_markdown(rep, only=None):

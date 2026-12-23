@@ -166,6 +166,7 @@ walks the tilt instead, holding the distance to the board fixed:
 
 ```bash
 python3 -m camlab bench --only tilt
+python3 -m camlab bench --only fisheye
 ```
 ```
 | tilt from straight down | views labelled | corners found | corners used | corner error |
@@ -693,7 +694,13 @@ window has.
   finds 50 of 54, and seven of the nine refusals are views that had the corners and lost them in the
   assignment. The affine seed never fails.
 - **Four distortion terms, and the wide lens is limited by the board rather than by the fifth term.**
-  k1, k2, p1, p2 and nothing else: no k3, no fisheye model. The section above changes the framing to
+  k1, k2, p1, p2 and nothing else: no k3, and no fisheye term in the fit. The renderer can now draw a
+  fisheye frame (`render(..., projection="equidistant")`, which is `r = f theta`), and the section on
+  that frame is the honest statement of what the fit does with one: the residual stays at the floor
+  and k1 comes back at -0.33 for a frame drawn with no distortion at all, so the fit absorbs a
+  projection it does not have and the residual cannot tell. What is still missing is a fisheye term
+  in the model and any field past 57 degrees, where the labeller places no view. The section above
+  changes the framing to
   one where the board reaches r/f = 0.83 and then 1.39, and the finding is that the four-term model is
   not what stops it: at 0.50x, where the model is exactly right, the calibration returns the focal
   length to 0.9 px on four views, and a true k3 of 0.15 moves the residual by 0.002 px. What limits a
@@ -771,6 +778,65 @@ many corners the frame holds rather than only how big the board is - nine square
 where five reached 0.89, and a board denser still, at a framing wide enough to hold it, is the way the
 rest of that gap closes. What it would cost is a detector that holds a corner as the squares shrink
 towards the pipeline's own 0.076 px floor.
+
+## A fisheye frame, and the number the residual cannot see
+
+The Limits said the renderer could not make a fisheye frame at all: `pinhole.project` inverts
+`r = f tan(theta)`, and a lens that puts 180 degrees into a frame does not follow that. `render` now
+takes `projection="equidistant"`, which draws `r = f theta` into the pixels instead, so a frame from
+a lens this pipeline has no model for can be rendered and handed to the four-term fit as if it were
+an ordinary one. Everything else about the frame is the same - same board, same poses, same locator,
+same noise, same focal length - and the one thing that changes is the field angle the board spans,
+which only the camera's distance sets: the board is a fixed size and the frame is fixed, so bringing
+the camera in is what widens it.
+
+The first run of this was wrong in a way worth keeping, because it read as a finding. The corner
+error is measured against the truth, and the truth was still being projected with `pinhole.project`
+for both frames, so the fisheye rows came back at 0.97, 2.16 and 8.29 px of corner error and the
+obvious conclusion was that the locator falls apart on a fisheye frame. It was the comparison that
+fell apart: those numbers were the difference between the two projections, not a locator's error.
+The forward map of the drawn model is now `render.project_equidistant`, `observe` picks the truth
+projection from the one the frame was drawn with, and the suite holds a fisheye frame's corners to
+the pipeline's floor against the drawn model - so a truth projected the wrong way cannot pass as a
+locator failure again. The two projections are not alike at this field either: the outermost
+corners land several pixels apart, which is the size of the numbers the first run was reading as the
+locator's error.
+
+| camera distance, against the ring | projection | the field the board spans | corners, median error | views placed | residual | focal length error | k1 | k2 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.00x | equidistant | 20 deg | 0.122 px | 12 | 0.099 px | 0.17 px (0.0%) | -0.33 | 0.18 |
+| 1.00x | pinhole | 21 deg | 0.112 px | 12 | 0.095 px | 0.58 px (0.1%) | 0.12 | -0.04 |
+| 0.80x | equidistant | 30 deg | 0.113 px | 12 | 0.093 px | 0.14 px (0.0%) | -0.33 | 0.15 |
+| 0.80x | pinhole | 31 deg | 0.110 px | 9 | 0.096 px | 0.69 px (0.2%) | 0.12 | -0.05 |
+| 0.60x | equidistant | 57 deg | 0.120 px | 4 | 0.101 px | 0.06 px (0.0%) | -0.31 | 0.10 |
+| 0.60x | pinhole | 57 deg | 0.106 px | 7 | 0.096 px | 1.15 px (0.3%) | 0.12 | -0.04 |
+| 0.45x | equidistant | - | - | 0 | the fit declined | - | - | - |
+| 0.45x | pinhole | 57 deg | 0.100 px | 4 | 0.084 px | 1.84 px (0.5%) | 0.12 | -0.04 |
+
+The pinhole rows are the control, and they land where every other table does: corners at
+0.10 to 0.11 px, k1 within 0.003 of the true 0.12, focal length to 1.8 px. Through the
+fisheye projection the corners are just as good - 0.11 to 0.12 px - so the locator does not
+care that the frame is a different projection, and the number that does move is the
+distortion: k1 comes back -0.33 at 20 degrees, -0.33 at 30 and -0.31 at 57, where the frame
+was drawn with no distortion terms at all, and the residual does not move with it - 0.093 to
+0.101 px against the pinhole's 0.084 to 0.096. The fit is not merely blind to the wrong
+projection; it is fractionally better under it, which is the part that would bite: a reader
+would take that k1 as the lens's, and a rectification built on it puts the frame's own
+corner at 0.80 of the radius the frame actually has. The field is where the question stops
+being answerable: 57 degrees is the frame's own corner at this focal length, and one step
+closer in the labeller places no view at all, so a lens that really puts 180 degrees in the
+frame is still past the point where this bench can price its absence.
+
+The control is what makes the k1 column readable: on frames drawn through the pinhole projection the
+fit returns the camera's own distortion, at every distance, to three decimals. On frames drawn
+through the fisheye projection it returns a distortion the frame does not have, and returns it
+consistently - which is the shape of a number a reader would believe. A reprojection residual cannot
+be the check that catches this, because here the wrong projection scored better than the right one.
+The consequence is specific: k1 is the number a reader takes as the glass's, and on a fisheye frame
+this pipeline would hand them a believable camera, a floor-level residual and a k1 belonging to the
+polynomial. What would settle the question is a fisheye term in the model, or a field wide enough
+that the polynomial visibly fails; the bench can reach neither, because the labeller stops at the
+frame's own corner before the polynomial does.
 
 ## What a finite exposure does, which is not the same thing
 

@@ -838,6 +838,51 @@ check("the README quotes the defocus section, table and optics both",
               for line in bench.defocus_focal_markdown(bench.defocus_focal()).splitlines()
               if line.strip()))
 
+# --- a fisheye frame: the truth has to be projected the way the frame was drawn -----------------
+# This sweep's first run reported 0.97, 2.16 and 8.29 px of corner error on the fisheye rows and read
+# as the locator falling apart. It was the truth being projected with the pinhole model for a frame
+# drawn with r = f theta. Two checks below make that specific mistake visible: the fisheye frame has
+# to be a different image from the pinhole one, and its corners have to land at the pipeline's floor
+# once the truth is the drawn model's.
+_fe_v = rd.default_views(n=1, seed=7)[0]
+_fe_kw = dict(R=_fe_v["R"], t=_fe_v["t"], nx=9, ny=6, square_m=0.025, size=bench.SIZE, supersample=2)
+_fe_fish = rd.render(bench.TRUE_K, bench.TRUE_DIST, projection="equidistant", **_fe_kw)
+_fe_pin = rd.render(bench.TRUE_K, bench.TRUE_DIST, projection="pinhole", **_fe_kw)
+check("an equidistant frame is not a pinhole frame, so the projection is not being ignored",
+      float(np.abs(_fe_fish - _fe_pin).max()) > 0.1, float(np.abs(_fe_fish - _fe_pin).max()))
+_fe_board = rd.board_corners(9, 6, 0.025)
+_fe_t_eq = rd.project_equidistant(_fe_board, bench.TRUE_K, _fe_v["R"], _fe_v["t"])
+_fe_t_pin, _ = pinhole.project(_fe_board, bench.TRUE_K, bench.TRUE_DIST, _fe_v["R"], _fe_v["t"])
+_fe_gap_px = float(np.max(np.linalg.norm(_fe_t_eq - _fe_t_pin, axis=1)))
+check("and the two truths put the outermost corner pixels apart, which is what the first run measured as locator error",
+      _fe_gap_px > 5.0, _fe_gap_px)
+_fe_raised = None
+try:
+    rd.render(bench.TRUE_K, bench.TRUE_DIST, projection="stereographic", **_fe_kw)
+except ValueError:
+    _fe_raised = "ValueError"
+check("an unknown projection is refused rather than silently drawn as a pinhole",
+      _fe_raised == "ValueError", _fe_raised)
+
+_fe_rows = bench.fisheye_sweep(distances=(1.0, 0.45), n_views=8)
+_fe_pin_rows = [r for r in _fe_rows if r["projection"] == "pinhole" and r["ok"]]
+_fe_eq_rows = [r for r in _fe_rows if r["projection"] == "equidistant"]
+check("the fisheye sweep's pinhole rows return the camera's own distortion",
+      all(abs(r["k1"] - bench.TRUE_DIST[0]) < 0.05 for r in _fe_pin_rows),
+      [r["k1"] for r in _fe_pin_rows])
+check("and its fisheye rows return one the frame does not have",
+      all(r["k1"] < bench.TRUE_DIST[0] - 0.1 for r in _fe_eq_rows if r["ok"]),
+      [r["k1"] for r in _fe_eq_rows])
+check("the fisheye corners land at the floor when the truth is the drawn model's",
+      all(r["corner_median_px"] < 0.5 for r in _fe_eq_rows if r["ok"]),
+      [r["corner_median_px"] for r in _fe_eq_rows])
+check("the widest fisheye frame places no view, which is where the bench stops",
+      _fe_eq_rows[-1]["ok"] is False and _fe_eq_rows[-1]["views_used"] == 0, _fe_eq_rows[-1])
+_fe_committed = json.load(open(os.path.join(_root, "results", "calibration.json")))["fisheye"]
+check("the README quotes the fisheye table, row for row",
+      bench.fisheye_markdown(_fe_committed) in open(os.path.join(_root, "README.md")).read(),
+      bench.fisheye_markdown(_fe_committed).splitlines()[2:3])
+
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own
 # summary, so the block stays out of the way when this file is being run as a part.
