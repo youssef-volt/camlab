@@ -105,7 +105,7 @@ def rotation_vector(R):
     return axis * theta
 
 
-def _residuals(params, board, views):
+def _residuals(params, board, views, model="pinhole"):
     """Reprojection residual vector for the packed parameter set.
 
     Each view carries the mask of the corners it actually saw, so a view with a hole
@@ -118,12 +118,12 @@ def _residuals(params, board, views):
         base = 8 + 6 * k
         R = pinhole.rodrigues(params[base:base + 3])
         t = params[base + 3:base + 6]
-        pred, _ = pinhole.project(board[mask], K, dist, R, t)
+        pred, _ = pinhole.project(board[mask], K, dist, R, t, model=model)
         res.append((pred - pixels).ravel())
     return np.concatenate(res)
 
 
-def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False):
+def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False, model="pinhole"):
     """Gauss-Newton on the reprojection error over intrinsics, distortion and every pose.
 
     Returns the fitted camera and, beside the overall rms, one rms per view: a single bad image is
@@ -132,7 +132,7 @@ def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False):
     params = np.concatenate([[K0[0, 0], K0[1, 1], K0[0, 2], K0[1, 2]], np.asarray(dist0, dtype=float)])
     for pixels, mask, (rvec, t) in views:
         params = np.concatenate([params, rvec, t])
-    res = _residuals(params, board, views)
+    res = _residuals(params, board, views, model=model)
     cost = float(res @ res)
     lam = 1e-6
     for it in range(iters):
@@ -141,7 +141,7 @@ def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False):
         for j in range(len(params)):
             step = np.zeros_like(params)
             step[j] = h
-            J[:, j] = (_residuals(params + step, board, views) - res) / h
+            J[:, j] = (_residuals(params + step, board, views, model=model) - res) / h
         JTJ = J.T @ J
         g = J.T @ res
         improved = False
@@ -152,7 +152,7 @@ def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False):
                 lam *= 10.0
                 continue
             trial = params + delta
-            r2 = _residuals(trial, board, views)
+            r2 = _residuals(trial, board, views, model=model)
             c2 = float(r2 @ r2)
             if c2 < cost:
                 params, res, cost = trial, r2, c2
@@ -180,7 +180,7 @@ def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False):
             "view_rms_px": per_view}
 
 
-def calibrate(board_xy, pixel_views, masks=None, K0=None, dist0=None):
+def calibrate(board_xy, pixel_views, masks=None, K0=None, dist0=None, model="pinhole"):
     """Full pipeline: homographies, closed-form intrinsics, then one joint refinement.
 
     `pixel_views` is one array of corner positions per view; `masks` says which board
@@ -199,7 +199,7 @@ def calibrate(board_xy, pixel_views, masks=None, K0=None, dist0=None):
     poses = [pose_from_homography(H, K_guess) for H in Hs]
     views = [(px[m], m, pose) for px, m, pose in zip(pixel_views, masks, poses)]
     d0 = np.zeros(4) if dist0 is None else np.asarray(dist0, dtype=float)
-    out = refine(K_guess, d0, board3, views)
+    out = refine(K_guess, d0, board3, views, model=model)
     out["K_closed_form"] = K_guess
     out["homographies"] = Hs
     return out

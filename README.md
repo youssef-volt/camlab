@@ -698,8 +698,14 @@ window has.
   fisheye frame (`render(..., projection="equidistant")`, which is `r = f theta`), and the section on
   that frame is the honest statement of what the fit does with one: the residual stays at the floor
   and k1 comes back at -0.33 for a frame drawn with no distortion at all, so the fit absorbs a
-  projection it does not have and the residual cannot tell. What is still missing is a fisheye term
-  in the model and any field past 57 degrees, where the labeller places no view. The section above
+  projection it does not have and the residual cannot tell. A fisheye term is in the model now
+  (`pinhole.distort_fisheye`, `calibrate(..., model="fisheye")`, the section below): on a frame drawn
+  as a fisheye the pinhole fit returns `k1 = -0.31` to `-0.33` and the fisheye fit returns `-0.002` to
+  `+0.004` where the truth is 0, at the same residual - so the coefficient the old model was absorbing
+  is one the new one names. The two coefficient sets are not comparable: the same rectilinear lens
+  comes back at `+0.123` through the pinhole model and `+0.456` through the fisheye one, so a fisheye
+  `k1` off a rectilinear frame means nothing on its own. What is still missing is any field past 57
+  degrees, where the labeller places no view. The section above
   changes the framing to
   one where the board reaches r/f = 0.83 and then 1.39, and the finding is that the four-term model is
   not what stops it: at 0.50x, where the model is exactly right, the calibration returns the focal
@@ -837,6 +843,23 @@ this pipeline would hand them a believable camera, a floor-level residual and a 
 polynomial. What would settle the question is a fisheye term in the model, or a field wide enough
 that the polynomial visibly fails; the bench can reach neither, because the labeller stops at the
 frame's own corner before the polynomial does.
+
+## The fisheye term, which is what the residual could not see
+
+The section above ends with a model that is wrong and a residual that is at the floor: the four-term
+pinhole fit absorbs a fisheye projection it does not have, and reports `k1 = -0.33` for a frame drawn
+with no distortion at all. The Limits said a fisheye term was missing from the model. It is in now -
+`pinhole.distort_fisheye`, where `theta = atan(r)` and the image radius is
+`theta_d = theta (1 + k1 theta^2 + k2 theta^4)` - and the calibration takes `model="fisheye"`, so the
+same frames can be fitted both ways.
+
+```bash
+python3 -m camlab bench --only fisheye_model
+```
+
+<!-- fisheye_model:start -->
+<!-- fisheye_model:end -->
+
 
 ## What a finite exposure does, which is not the same thing
 
@@ -1247,8 +1270,8 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  148 checks, no pytest (about five minutes in one run)
-tests/parts.py        the same checks in seventeen parts, each inside one command window. A part
+tests/test_camlab.py  163 checks, no pytest (about five minutes in one run)
+tests/parts.py        the same checks in eighteen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the
                       tilt rows and the wide framing, part 13 the margin sweep, part 15 the read-out

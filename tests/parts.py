@@ -42,6 +42,7 @@ PARTS = [
     "# --- the read-out chain: a pedestal and a converter, priced against each other",  # 15
     "# --- the dark current, which is a pedestal until its spread is large",  # 16
     "# --- defocus: the smear a lens leaves with the camera standing still",  # 17
+    "# --- the fisheye model, which is the term the section above said was missing",  # 18
 ]
 
 def tail(part):

@@ -883,6 +883,37 @@ check("the README quotes the fisheye table, row for row",
       bench.fisheye_markdown(_fe_committed) in open(os.path.join(_root, "README.md")).read(),
       bench.fisheye_markdown(_fe_committed).splitlines()[2:3])
 
+# --- the fisheye model, which is the term the section above said was missing ----------------------
+_fm_uv = np.array([[0.5, 0.0], [0.0, 1.0], [0.0, 0.0]])
+check("the fisheye distortion is the angle with no coefficients at all",
+      np.allclose(pinhole.distort_fisheye(_fm_uv, [0.0, 0.0, 0.0, 0.0]),
+                   np.stack([_fm_uv[:, 0] * np.arctan(np.hypot(_fm_uv[:, 0], _fm_uv[:, 1]))
+                              / np.maximum(np.hypot(_fm_uv[:, 0], _fm_uv[:, 1]), 1e-12),
+                              _fm_uv[:, 1] * np.arctan(np.hypot(_fm_uv[:, 0], _fm_uv[:, 1]))
+                              / np.maximum(np.hypot(_fm_uv[:, 0], _fm_uv[:, 1]), 1e-12)], axis=-1)),
+      pinhole.distort_fisheye(_fm_uv, [0.0, 0.0, 0.0, 0.0]))
+_fm_rows = bench.fisheye_model_rows(distances=(1.0,), n_views=8)
+_fm_eq = {r["model"]: r for r in _fm_rows if r["frame"] == "equidistant" and r["ok"]}
+_fm_pin = {r["model"]: r for r in _fm_rows if r["frame"] == "pinhole" and r["ok"]}
+check("the fisheye model names the projection the pinhole model was absorbing",
+      abs(_fm_eq["fisheye"]["k1"]) < 0.05 and _fm_eq["pinhole"]["k1"] < -0.2,
+      (_fm_eq["fisheye"]["k1"], _fm_eq["pinhole"]["k1"]))
+check("and the residual cannot tell the two apart, which is the section's point",
+      abs(_fm_eq["fisheye"]["rms_px"] - _fm_eq["pinhole"]["rms_px"]) < 0.02,
+      (_fm_eq["fisheye"]["rms_px"], _fm_eq["pinhole"]["rms_px"]))
+check("the control: on a rectilinear frame the pinhole model still returns the true distortion",
+      abs(_fm_pin["pinhole"]["k1"] - bench.TRUE_DIST[0]) < 0.02, _fm_pin["pinhole"]["k1"])
+check("and the fisheye model reads the same lens as a different coefficient, not as zero",
+      _fm_pin["fisheye"]["k1"] > bench.TRUE_DIST[0] + 0.1, _fm_pin["fisheye"]["k1"])
+check("the README quotes the fisheye-model table",
+      bench.fisheye_model_markdown(
+          json.load(open(os.path.join(_root, "results", "calibration.json")))["fisheye_model"]
+      ) in open(os.path.join(_root, "README.md")).read())
+from camlab import __main__ as camlab_main  # noqa: E402  (only the registry is wanted here)
+check("the fisheye-model section is one `bench --only` accepts",
+      "fisheye_model" in camlab_main.ONLY_CHOICES)
+
+
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own
 # summary, so the block stays out of the way when this file is being run as a part.

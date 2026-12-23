@@ -168,7 +168,8 @@ def symmetry_radius_markdown(rows) -> str:
     return "\n".join(out)
 
 
-def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOARD, **kw):
+def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOARD,
+        model="pinhole", **kw):
     """Calibrate one synthetic setup and score it against the truth.
 
     ``views`` overrides the default ring, which is how ``tilt_sweep`` scores a steeper one.
@@ -194,7 +195,7 @@ def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOAR
     if len(pxs) < 4:
         return {**view_info, "ok": False}
     try:
-        res = cb.calibrate(board_xy, pxs, masks)
+        res = cb.calibrate(board_xy, pxs, masks, model=model)
     except ValueError as exc:
         return {**view_info, "ok": False, "error": str(exc)}
     Kf = res["K"]
@@ -647,6 +648,7 @@ SECTION_KEYS = (
     ("widesmall", ("wide_small_board",)),
     ("wide", ("wide_k3",)),
     ("fisheye", ("fisheye",)),
+    ("fisheye_model", ("fisheye_model",)),
     ("seeds", ("render_seeds",)),
     ("rs", ("rs",)),
     ("rsfix", ("rs_fix", "rs_motion")),
@@ -778,6 +780,9 @@ def _table_markdown(key, rep):
         return [wide_k3_markdown(rep["wide_k3"]), ""] if rep.get("wide_k3") else []
     if key == "fisheye":
         return [fisheye_markdown(rep["fisheye"]), ""] if rep.get("fisheye") else []
+    if key == "fisheye_model":
+        return (["<!-- fisheye_model:start -->", fisheye_model_markdown(rep["fisheye_model"]),
+                 "<!-- fisheye_model:end -->", ""] if rep.get("fisheye_model") else [])
     if key == "render_seeds":
         return [render_seed_markdown(rep["render_seeds"]), ""] if rep.get("render_seeds") else []
     if key == "rs":
@@ -830,6 +835,90 @@ def fisheye_sweep(distances=FISHEYE_DISTANCES, n_views=12, seed=0, noise=0.005,
                          "k2": r["dist"][1] if r.get("ok") else None,
                          "corner_median_px": r.get("corner_median_px")})
     return rows
+
+
+#: the distances the fisheye model is fitted at, against the ring: the same framing as the sweep
+#: above, so the two tables can be read against each other
+FISHEYE_MODEL_DISTANCES = (1.0, 0.8, 0.6)
+
+
+def fisheye_model_rows(distances=FISHEYE_MODEL_DISTANCES, n_views=12, seed=0, noise=0.005,
+                       focal_px=400.0):
+    """What a fisheye term in the model is worth, which the Limits say is missing.
+
+    The section above fits the four-term pinhole model to a fisheye frame and finds it absorbs a
+    projection it does not have: k1 comes back at -0.33 for a frame drawn with no distortion at all,
+    and the residual cannot tell. This is the other half - the same frames fitted with a model that
+    has the projection in it, `pinhole.distort_fisheye`, where the image radius is the angle.
+
+    Two controls, and the second one is the interesting one. The pinhole frame is fitted with both
+    models, and both have to return a lens with no distortion, because a lens with no distortion is
+    the case where the two projections agree at small angles. And the pinhole rows on the fisheye
+    frame are the same experiment the table above already publishes, so they have to reproduce it.
+
+    Nothing here is measured: the frame is rendered by this package and the truth is the number the
+    renderer was given.
+    """
+    base = rd.default_views(n=n_views, seed=seed + 7)
+    K = np.array([[focal_px, 0.0, TRUE_K[0, 2]], [0.0, focal_px, TRUE_K[1, 2]], [0.0, 0.0, 1.0]])
+    rows = []
+    for scale in distances:
+        views = [dict(v, t=v["t"] * scale) for v in base]
+        for frame in ("equidistant", "pinhole"):
+            for model in ("pinhole", "fisheye"):
+                r = one(K=K, noise=noise, n_views=n_views, seed=seed, views=views,
+                        projection=frame, model=model)
+                rows.append({"scale": scale, "frame": frame, "model": model,
+                             "field_deg": math.degrees(r.get("theta_max", 0.0))
+                             if r.get("theta_max") else None,
+                             "ok": r.get("ok", False), "views_used": r.get("views_used", 0),
+                             "rms_px": r.get("rms_px"), "focal_err_px": r.get("focal_err_px"),
+                             "k1": r["dist"][0] if r.get("ok") else None,
+                             "k2": r["dist"][1] if r.get("ok") else None})
+    return rows
+
+
+def fisheye_model_markdown(rows) -> str:
+    import textwrap
+    out = ["| camera distance | frame | model | the field it spans | views placed | residual "
+           "| focal length error | k1 | k2 |",
+           "| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.2fx | %s | %s | %.0f deg | %d | %s | %s | %s | %s |" % (
+            r["scale"], r["frame"], r["model"],
+            r["field_deg"] if r["field_deg"] is not None else 0.0, r["views_used"],
+            ("%.3f px" % r["rms_px"]) if r["ok"] else "-",
+            ("%.2f px" % r["focal_err_px"]) if r["ok"] else "-",
+            ("%+.3f" % r["k1"]) if r["ok"] else "-",
+            ("%+.3f" % r["k2"]) if r["ok"] else "-"))
+    out.append("")
+    eq = [r for r in rows if r["frame"] == "equidistant" and r["ok"]]
+    pin = [r for r in rows if r["frame"] == "pinhole" and r["ok"]]
+    far = [r for r in eq if abs(r["scale"] - min(r["scale"] for r in eq)) < 1e-12]
+    pin_model = [r for r in far if r["model"] == "pinhole"]
+    fis_model = [r for r in far if r["model"] == "fisheye"]
+    out.append(textwrap.fill(
+        "The fisheye model returns k1 = %+.3f on the fisheye frame where the pinhole model returns "
+        "%+.3f, and the truth is 0 - so the projection the four-term model was absorbing is a term it "
+        "can name now, and the number it names is the right one at every distance in the table. The "
+        "residual does not move: %.3f px for the pinhole fit and %.3f for the fisheye one on the same "
+        "frame, which is the section above's finding restated from the other side. A residual cannot "
+        "tell you a model is wrong; only a model that is right can. The control is the pinhole frame: "
+        "there the pinhole model returns k1 = %+.3f, which is the truth this package rendered with, at "
+        "all three distances - so the new code path did not disturb the fit that was already right. "
+        "The fisheye model on that same frame returns %+.3f with the same residual, and that number is "
+        "not a mistake: the two coefficient sets are not comparable, because the same lens written as "
+        "a theta-polynomial is a different number from the same lens written as a radius-polynomial. "
+        "So a fisheye k1 read off a rectilinear frame means nothing on its own, and the only row where "
+        "the fisheye coefficient can be checked against a truth is the frame drawn as a fisheye, where "
+        "the truth is zero."
+        % (fis_model[0]["k1"] if fis_model else 0.0, pin_model[0]["k1"] if pin_model else 0.0,
+           pin_model[0]["rms_px"] if pin_model else 0.0,
+           fis_model[0]["rms_px"] if fis_model else 0.0,
+           [r for r in pin if r["model"] == "pinhole"][0]["k1"] if pin else 0.0,
+           [r for r in pin if r["model"] == "fisheye"][0]["k1"] if pin else 0.0), width=92))
+    return "\n".join(out)
+
 
 
 def fisheye_markdown(rows) -> str:

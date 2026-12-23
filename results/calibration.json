@@ -1709,5 +1709,151 @@
    "k2": -0.041658248465260776,
    "corner_median_px": 0.09956105645375497
   }
+ ],
+ "fisheye_model": [
+  {
+   "scale": 1.0,
+   "frame": "equidistant",
+   "model": "pinhole",
+   "field_deg": 19.92822232241176,
+   "ok": true,
+   "views_used": 12,
+   "rms_px": 0.09853100644451214,
+   "focal_err_px": 0.16875998950223448,
+   "k1": -0.3333497923766493,
+   "k2": 0.1813206908002302
+  },
+  {
+   "scale": 1.0,
+   "frame": "equidistant",
+   "model": "fisheye",
+   "field_deg": 19.92822232241176,
+   "ok": true,
+   "views_used": 12,
+   "rms_px": 0.09852609711821032,
+   "focal_err_px": 0.18645069917101864,
+   "k1": -0.001763923590834503,
+   "k2": 0.010095602364600484
+  },
+  {
+   "scale": 1.0,
+   "frame": "pinhole",
+   "model": "pinhole",
+   "field_deg": 21.08054545887159,
+   "ok": true,
+   "views_used": 12,
+   "rms_px": 0.09468191847416416,
+   "focal_err_px": 0.5761117600764578,
+   "k1": 0.12346851555439023,
+   "k2": -0.043371828350836306
+  },
+  {
+   "scale": 1.0,
+   "frame": "pinhole",
+   "model": "fisheye",
+   "field_deg": 21.08054545887159,
+   "ok": true,
+   "views_used": 12,
+   "rms_px": 0.09468335867387792,
+   "focal_err_px": 0.5769916985142061,
+   "k1": 0.4564097695615524,
+   "k2": 0.2238791901084165
+  },
+  {
+   "scale": 0.8,
+   "frame": "equidistant",
+   "model": "pinhole",
+   "field_deg": 29.850642566341833,
+   "ok": true,
+   "views_used": 12,
+   "rms_px": 0.09316789868462108,
+   "focal_err_px": 0.14491496641554136,
+   "k1": -0.3272743048780033,
+   "k2": 0.14814242906534444
+  },
+  {
+   "scale": 0.8,
+   "frame": "equidistant",
+   "model": "fisheye",
+   "field_deg": 29.850642566341833,
+   "ok": true,
+   "views_used": 12,
+   "rms_px": 0.09310866850671475,
+   "focal_err_px": 0.0655043680918368,
+   "k1": 0.00011182972761672812,
+   "k2": 1.4804503714481376e-05
+  },
+  {
+   "scale": 0.8,
+   "frame": "pinhole",
+   "model": "pinhole",
+   "field_deg": 30.53163948481905,
+   "ok": true,
+   "views_used": 9,
+   "rms_px": 0.09647499392503321,
+   "focal_err_px": 0.6887555076975218,
+   "k1": 0.1231182068590401,
+   "k2": -0.05066653381274681
+  },
+  {
+   "scale": 0.8,
+   "frame": "pinhole",
+   "model": "fisheye",
+   "field_deg": 30.53163948481905,
+   "ok": true,
+   "views_used": 9,
+   "rms_px": 0.09648642067111225,
+   "focal_err_px": 0.6834161498083233,
+   "k1": 0.45492848196014335,
+   "k2": 0.22359651950584705
+  },
+  {
+   "scale": 0.6,
+   "frame": "equidistant",
+   "model": "pinhole",
+   "field_deg": 57.29577951308232,
+   "ok": true,
+   "views_used": 4,
+   "rms_px": 0.10081805217389983,
+   "focal_err_px": 0.056491699503965265,
+   "k1": -0.30731059044636255,
+   "k2": 0.10474828526367987
+  },
+  {
+   "scale": 0.6,
+   "frame": "equidistant",
+   "model": "fisheye",
+   "field_deg": 57.29577951308232,
+   "ok": true,
+   "views_used": 4,
+   "rms_px": 0.09467976724914888,
+   "focal_err_px": 0.11796028250464019,
+   "k1": 0.0036332992633238215,
+   "k2": -0.0010554983467198395
+  },
+  {
+   "scale": 0.6,
+   "frame": "pinhole",
+   "model": "pinhole",
+   "field_deg": 57.29577951308232,
+   "ok": true,
+   "views_used": 7,
+   "rms_px": 0.09630092111190997,
+   "focal_err_px": 1.1549575116542314,
+   "k1": 0.11959824770310233,
+   "k2": -0.04038350191900754
+  },
+  {
+   "scale": 0.6,
+   "frame": "pinhole",
+   "model": "fisheye",
+   "field_deg": 57.29577951308232,
+   "ok": true,
+   "views_used": 7,
+   "rms_px": 0.09656843064523653,
+   "focal_err_px": 0.9166269074059414,
+   "k1": 0.44432535347167734,
+   "k2": 0.25881725528403215
+  }
  ]
 }

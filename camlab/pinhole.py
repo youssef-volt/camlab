@@ -53,6 +53,29 @@ def distort(uv, dist):
     return np.stack([u_d, v_d], axis=-1)
 
 
+def distort_fisheye(uv, dist):
+    """The equidistant fisheye model: the pixel radius is the angle, not its tangent.
+
+    ``theta = atan(r)`` is the ray's angle off the axis, and the image radius is
+    ``theta_d = theta (1 + k1 theta^2 + k2 theta^4)``, so ``k1 = k2 = 0`` is a lens with no
+    distortion at all and the renderer's ``projection="equidistant"`` frame is exactly that. The
+    tangential terms keep the form they have in the pinhole model, because a decentred element is a
+    decentred element whatever the projection.
+    """
+    k1, k2, p1, p2 = [float(v) for v in dist[:4]]
+    u = uv[..., 0]
+    v = uv[..., 1]
+    r = np.hypot(u, v)
+    theta = np.arctan(r)
+    theta_d = theta * (1.0 + k1 * theta * theta + k2 * theta ** 4)
+    safe = np.where(r > 1e-12, r, 1.0)
+    scale = np.where(r > 1e-12, theta_d / safe, 1.0)
+    r2 = u * u + v * v
+    u_d = u * scale + 2.0 * p1 * u * v + p2 * (r2 + 2.0 * u * u)
+    v_d = v * scale + p1 * (r2 + 2.0 * v * v) + 2.0 * p2 * u * v
+    return np.stack([u_d, v_d], axis=-1)
+
+
 def undistort(uv_d, dist, iters=30, tol=1e-14):
     """Invert the distortion by Newton's method on the two-parameter map.
 
@@ -81,8 +104,12 @@ def undistort(uv_d, dist, iters=30, tol=1e-14):
     return uv
 
 
-def project(points, K, dist, R=None, t=None):
-    """Project world points to pixels. Returns (pixels, in_front) with z > 0 marked."""
+def project(points, K, dist, R=None, t=None, model="pinhole"):
+    """Project world points to pixels. Returns (pixels, in_front) with z > 0 marked.
+
+    ``model`` is ``"pinhole"`` for the four-term model every other table fits, or ``"fisheye"`` for
+    the equidistant one above.
+    """
     points = np.asarray(points, dtype=float).reshape(-1, 3)
     if R is not None:
         points = points @ np.asarray(R, dtype=float).T
@@ -91,7 +118,7 @@ def project(points, K, dist, R=None, t=None):
     z = points[:, 2]
     safe = np.where(np.abs(z) < 1e-12, 1e-12, z)
     uv = points[:, :2] / safe[:, None]
-    uv_d = distort(uv, dist)
+    uv_d = distort(uv, dist) if model == "pinhole" else distort_fisheye(uv, dist)
     hom = np.concatenate([uv_d, np.ones((len(uv_d), 1))], axis=1)
     px = hom @ np.asarray(K, dtype=float).T
     return px[:, :2], z > 0
