@@ -4,14 +4,15 @@ Nothing is recomputed here. Each section runs the command the README quotes and 
 output, so the page cannot disagree with the README by a formula - it is the README's commands,
 printed into a file. The overview figure and the accuracy figure are copied in beside it.
 
-The seven sections are seven sweeps, and together they run past one command window. So each section
-can be built on its own and kept in ``results/page/``, and the page is assembled once the last one
-lands:
+The sections are separate sweeps, and together they run past one command window. So each section can
+be built on its own and kept in ``results/page/``, and the page is assembled once the last one lands.
+The count is ``len(SECTIONS)`` and nothing here restates it, because a hand-written seven outlived
+the seven by three sections and the procedure in the README stopped working:
 
     rm -rf results/page                  # clear it first: nothing is reused from an earlier run
     python3 tools/make_page.py --only 1  # one section per window, in order
     ...
-    python3 tools/make_page.py --only 7  # the last one assembles docs/index.html
+    python3 tools/make_page.py --only 10 # the last one assembles docs/index.html
 
 ``results/page/`` is scratch and is not committed, so the page cannot be rebuilt from a stored copy
 of itself: every section is a command that was run again. Running without ``--only`` builds whatever

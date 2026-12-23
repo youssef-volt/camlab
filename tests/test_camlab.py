@@ -2,6 +2,7 @@
 import ast
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -686,6 +687,20 @@ _only = bench.to_markdown(_page_rep, only=["render"])
 check("a --only run prints the section it re-ran and no other table",
       "| supersamples |" in _only and "read noise" not in _only
       and "tilt from straight down" not in _only, _only.splitlines()[:3])
+# the page is built one section per window, and the README has to say one line per section: it said
+# seven for three sections after the builder had grown to ten, so following it built seven and then
+# raised "section(s) [7, 8, 9] have not been built yet". This is the check that makes the list follow
+# the builder instead of a hand-typed number.
+from tools.make_page import SECTIONS as _page_sections
+_page_readme = open(os.path.join(_root, "README.md")).read()
+_listed = [int(n) for n in re.findall(r"make_page\.py --only (\d+)", _page_readme)]
+check("the README builds every page section, one line per section",
+      _listed == list(range(1, len(_page_sections) + 1)),
+      (_listed, len(_page_sections)))
+check("and the builder's own docstring names the last section it actually has",
+      ("--only %d" % len(_page_sections))
+      in open(os.path.join(_root, "tools", "make_page.py")).read().split('"""')[1],
+      len(_page_sections))
 
 # --- the read-out chain: a pedestal and a converter, priced against each other -------------------
 # a pedestal the exposure leaves room for must not move a corner at all: the locator minimises a

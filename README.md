@@ -1051,10 +1051,14 @@ python3 -m camlab detect --view 3
 # 4. every figure in this README, from results/ and one render
 python3 tools/make_figures.py
 
-# 4b. rebuild the demo page from the same commands this README quotes. The seven sections are
-#     seven sweeps and together they run past one command window, so each is built on its own and
-#     the last one assembles the page. results/page/ is scratch (it is not committed), so clearing
-#     it first means every section is a command that was run again, not a stored copy of itself
+# 4b. rebuild the demo page from the same commands this README quotes. Its sections are separate
+#     sweeps and together they run past one command window, so each is built on its own and the
+#     last one assembles the page. results/page/ is scratch (it is not committed), so clearing it
+#     first means every section is a command that was run again, not a stored copy of itself.
+#     There is one line per section: `tools/make_page.py --help` says how many there are now, and a
+#     check in the suite holds this list to the sections the builder carries, because this list said
+#     seven for three sections after the builder had grown to ten and following it raised
+#     "section(s) [7, 8, 9] have not been built yet"
 rm -rf results/page
 python3 tools/make_page.py --only 1
 python3 tools/make_page.py --only 2
@@ -1063,6 +1067,9 @@ python3 tools/make_page.py --only 4
 python3 tools/make_page.py --only 5
 python3 tools/make_page.py --only 6
 python3 tools/make_page.py --only 7
+python3 tools/make_page.py --only 8
+python3 tools/make_page.py --only 9
+python3 tools/make_page.py --only 10
 
 # 5. tests, no pytest needed
 python3 tests/test_camlab.py
@@ -1155,7 +1162,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  146 checks, no pytest (about five minutes in one run)
+tests/test_camlab.py  148 checks, no pytest (about five minutes in one run)
 tests/parts.py        the same checks in seventeen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the
