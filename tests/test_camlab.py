@@ -778,6 +778,51 @@ check("the README quotes the dark-current section, prose and all",
                                     "README.md")).read()
           for line in _dark_md.splitlines() if line.strip()))
 
+# --- defocus: the smear a lens leaves with the camera standing still
+_uniform = np.full((32, 40), 0.42)
+check("a defocused frame keeps its total intensity and does not darken at the border",
+      np.allclose(rd.add_defocus(_uniform, 1.5), _uniform)
+      and abs(rd.add_defocus(np.arange(64.0).reshape(8, 8) / 64.0, 1.0).mean()
+              - (np.arange(64.0).reshape(8, 8) / 64.0).mean()) < 1e-9)
+check("no blur is the identity", np.array_equal(rd.add_defocus(_uniform, 0.0), _uniform))
+_sig = rd.circle_of_confusion_px(K_TRUE, (640, 480), 0.00576, 0.003, 0.40, 0.40)
+check("a lens focused on the board has no circle of confusion", _sig == 0.0)
+_s1 = rd.circle_of_confusion_px(K_TRUE, (640, 480), 0.00576, 0.003, 0.50, 0.40)
+_s2 = rd.circle_of_confusion_px(K_TRUE, (640, 480), 0.00576, 0.006, 0.50, 0.40)
+check("the circle of confusion is linear in the aperture", abs(_s2 - 2.0 * _s1) < 1e-12, (_s1, _s2))
+# at a fixed f-number the blur goes as the focal length squared: that is the claim the focal table
+# rests on, and it is arithmetic, not a measurement
+_pitch = 0.00576 / 640.0
+_k6 = pinhole.camera_matrix(0.0063 / _pitch, 0.0063 / _pitch, 320.0, 240.0)
+_k12 = pinhole.camera_matrix(0.0126 / _pitch, 0.0126 / _pitch, 320.0, 240.0)
+# the square is the leading term, not the whole law: the (z_f - f) in the denominator is 0.4937 for
+# the 6.3 mm lens and 0.4874 for the 12.6 mm one, so doubling the focal length multiplies the blur by
+# 4.05 and not by 4.00. The prose says "goes as", which is what this holds it to.
+_ratio = (rd.circle_of_confusion_px(_k12, (640, 480), 0.00576, 0.0126 / 4.0, 0.50, 0.40)
+          / rd.circle_of_confusion_px(_k6, (640, 480), 0.00576, 0.0063 / 4.0, 0.50, 0.40))
+check("at a fixed f-number the blur goes as the focal length squared, to within a per cent",
+      4.0 < _ratio < 4.1, _ratio)
+_v0 = rd.default_views()[3]
+_img0 = rd.render(K_TRUE, D_TRUE, _v0["R"], _v0["t"], 9, 6, 0.025, (640, 480), supersample=2)
+check("a pixel of blur costs the detector most of the board",
+      len(dt.find_corners(rd.add_defocus(_img0, 1.0))) < 0.5 * len(dt.find_corners(_img0)))
+_rows_df = bench.defocus_sweep()
+check("half a pixel of blur is inside the renderer's own floor and a pixel is not",
+      _rows_df["rows"][2]["views_placed"] == 6 and _rows_df["rows"][4]["views_placed"] == 0,
+      [(r["sigma_px"], r["views_placed"]) for r in _rows_df["rows"]])
+# prose and all: a quote test that compared only the `|` lines would let the paragraph above the table
+# say something the run does not, which is the failure this file has already had once
+_readme = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "README.md")).read()
+check("the README quotes the defocus section, table and optics both",
+      all(line in _readme for line in bench.defocus_markdown(_rows_df).splitlines() if line.strip())
+      and all(line in _readme
+              for line in bench.defocus_optics_markdown(bench.defocus_optics()).splitlines()
+              if line.strip())
+      and all(line in _readme
+              for line in bench.defocus_focal_markdown(bench.defocus_focal()).splitlines()
+              if line.strip()))
+
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own
 # summary, so the block stays out of the way when this file is being run as a part.

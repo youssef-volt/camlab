@@ -41,6 +41,7 @@ PARTS = [
     "# --- the page, and the markdown a section run prints",  # 14
     "# --- the read-out chain: a pedestal and a converter, priced against each other",  # 15
     "# --- the dark current, which is a pedestal until its spread is large",  # 16
+    "# --- defocus: the smear a lens leaves with the camera standing still",  # 17
 ]
 
 def tail(part):

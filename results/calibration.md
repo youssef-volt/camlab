@@ -209,3 +209,30 @@ row costs 0.156 px and finds 55 corners where the board has 54. That is the fixe
 section's ten per cent offset sigma reached by another road, and it is the only part of a
 dark current a flat field would take out.
 
+<!-- defocus:start -->
+| defocus, px rms | corners found | views placed | corner error, median | reprojection rms | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.00 | 54 of 54 | 6 of 6 | 0.106 px | 0.090 px | 0.9 px | 1.7 px |
+| 0.25 | 54 of 54 | 6 of 6 | 0.106 px | 0.090 px | 0.9 px | 1.7 px |
+| 0.50 | 54 of 54 | 6 of 6 | 0.089 px | 0.088 px | 0.3 px | 0.8 px |
+| 0.70 | 54 of 54 | 3 of 6 | 0.123 px | no fit | no fit | no fit |
+| 1.00 | 16 of 54 | 0 of 6 | - | no fit | no fit | no fit |
+<!-- defocus:end -->
+
+<!-- defocus_optics:start -->
+| aperture | f-number | 2 cm | 5 cm | 10 cm | 20 cm | 40 cm |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4.5 mm | f/1.4 | 0.10 px | 0.22 px | 0.40 px | 0.66 px | 0.99 px |
+| 3.1 mm | f/2.0 | 0.07 px | 0.15 px | 0.27 px | 0.46 px | 0.68 px |
+| 1.6 mm | f/3.9 | 0.03 px | 0.08 px | 0.14 px | 0.24 px | 0.35 px |
+| 0.8 mm | f/7.9 | 0.02 px | 0.04 px | 0.07 px | 0.12 px | 0.18 px |
+<!-- defocus_optics:end -->
+
+<!-- defocus_focal:start -->
+| focal length | 1 cm | 2 cm | 5 cm | 10 cm | 40 cm |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 6.3 mm | 0.02 px | 0.03 px | 0.08 px | 0.14 px | 0.35 px |
+| 12.5 mm | 0.07 px | 0.13 px | 0.31 px | 0.56 px | 1.38 px |
+| 25.0 mm | 0.28 px | 0.55 px | 1.28 px | 2.28 px | 5.60 px |
+<!-- defocus_focal:end -->
+

@@ -635,11 +635,24 @@ SECTION_KEYS = (
     ("rsfix", ("rs_fix", "rs_motion")),
     ("fpn", ("fpn",)),
     ("dark", ("dark",)),
+    ("defocus", ("defocus", "defocus_optics", "defocus_focal")),
 )
 
 
 def _table_markdown(key, rep):
     """One section's table, as the lines that print it, or an empty list if the run has no such section."""
+    if key == "defocus":
+        if not rep.get("defocus"):
+            return []
+        return defocus_markdown(rep["defocus"]).splitlines() + [""]
+    if key == "defocus_focal":
+        if not rep.get("defocus_focal"):
+            return []
+        return defocus_focal_markdown(rep["defocus_focal"]).splitlines() + [""]
+    if key == "defocus_optics":
+        if not rep.get("defocus_optics"):
+            return []
+        return defocus_optics_markdown(rep["defocus_optics"]).splitlines() + [""]
     if key == "fpn":
         if not rep.get("fpn"):
             return []
@@ -1706,4 +1719,162 @@ def wide_k3_markdown(rows):
         out.append("| %.2fx | %.0f px | %.0f px | %.2f | %.2f | %d | %.3f px | %.2f px | %.2f px |" % (
             r["scale"], r["focal_px"], r["reach_px"], r["reach_over_f"], r["k3"],
             r["views_used"], r["rms_px"], r["focal_err_px"], r["principal_err_px"]))
+    return "\n".join(out)
+
+
+#: the blur a defocused lens leaves, px rms. Half a pixel is where the detector stops caring and one
+#: pixel is where it stops finding the board, so the sweep brackets both.
+DEFOCUS_SIGMAS = (0.0, 0.25, 0.5, 0.7, 1.0)
+#: the sensor's width, metres. Not in K, which carries the focal length in pixels only: with 640 px
+#: across it, fx = 700 px is a 9.0 um pitch and a 6.3 mm lens, which is what the optics column uses.
+SENSOR_WIDTH_M = 0.00576
+
+
+def defocus_sweep(sigmas=DEFOCUS_SIGMAS, n_views=6, seed=7, noise=0.005, tilt_deg=21):
+    """What a lens that is not focused costs the corners, in the same units as every other section.
+
+    The renderer is a pinhole: every point of the board lands on one pixel. A real lens images it as
+    the circle of confusion, and at the apertures and distances this bench works at that disc is close
+    enough to a Gaussian to render as one. The Limits' "no real lens" bullet has exposure time and
+    rolling shutter against it now, and both are motion: this is the same length of smear with no
+    motion at all, so it moves a corner without moving the camera.
+
+    The sweep runs the same six tilted views at each blur, and the calibration across them is the
+    column that says whether the blur is absorbed as a slightly soft image or comes out as a wrong
+    camera.
+    """
+    nx, ny, _ = BOARD
+    truth = rd.board_corners(nx, ny, BOARD[2])
+    board_xy = truth[:, :2]
+    rows = []
+    for sigma in sigmas:
+        found, placed, corner, rms, focal, pp = [], 0, [], [], [], []
+        pxs, masks = [], []
+        for k, v in enumerate(rd.tilt_views(tilt_deg=tilt_deg, n=n_views, seed=seed)):
+            img = rd.render(TRUE_K, TRUE_DIST, v["R"], v["t"], nx, ny, BOARD[2], SIZE,
+                            supersample=2)
+            img = rd.add_noise(img, noise, seed=seed * 1000 + k)
+            img = rd.add_defocus(img, sigma)
+            pts = dt.find_corners(img)
+            found.append(len(pts))
+            grid, mask = dt.lattice(pts, nx, ny)
+            if grid is None:
+                continue
+            ref = np.array([dt.refine_symmetry(img, p[0], p[1]) for p in grid.reshape(-1, 2)])
+            if not np.isfinite(ref).all():
+                # a corner the refine step cannot place is not a corner this view can offer: at a
+                # defocus between half a pixel and one the symmetry window runs off the corner's own
+                # blur and the sub-pixel step has nothing to centre on
+                continue
+            tp, _ = pinhole.project(truth, TRUE_K, TRUE_DIST, v["R"], v["t"])
+            near = np.linalg.norm(ref[:, None, :] - tp[None, :, :], axis=2).argmin(axis=1)
+            corner.append(float(np.median(np.linalg.norm(ref - tp[near], axis=1))))
+            placed += 1
+            pxs.append(ref)
+            masks.append(mask.reshape(-1))
+        if len(pxs) >= 4:
+            a = cb.calibrate(board_xy, pxs, masks)
+            rms.append(a["rms_px"])
+            focal.append(0.5 * (abs(a["K"][0, 0] - TRUE_K[0, 0])
+                                + abs(a["K"][1, 1] - TRUE_K[1, 1])))
+            pp.append(float(np.hypot(a["K"][0, 2] - TRUE_K[0, 2], a["K"][1, 2] - TRUE_K[1, 2])))
+        rows.append({"sigma_px": float(sigma),
+                     "corners_found_median": float(np.median(found)) if found else 0.0,
+                     "views_placed": placed, "views": n_views,
+                     "corner_median_px": float(np.median(corner)) if corner else None,
+                     "rms_px": float(np.median(rms)) if rms else None,
+                     "focal_error_px": float(np.median(focal)) if focal else None,
+                     "principal_point_px": float(np.median(pp)) if pp else None})
+    return {"rows": rows, "n_views": n_views, "seed": seed, "noise": noise, "tilt_deg": tilt_deg}
+
+
+def defocus_markdown(rep) -> str:
+    out = ["<!-- defocus:start -->",
+           "| defocus, px rms | corners found | views placed | corner error, median | reprojection rms | focal error | principal point error |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rep["rows"]:
+        out.append("| %.2f | %.0f of 54 | %d of %d | %s | %s | %s | %s |" % (
+            r["sigma_px"], r["corners_found_median"], r["views_placed"], r["views"],
+            "%.3f px" % r["corner_median_px"] if r["corner_median_px"] is not None else "-",
+            "%.3f px" % r["rms_px"] if r["rms_px"] is not None else "no fit",
+            "%.1f px" % r["focal_error_px"] if r["focal_error_px"] is not None else "no fit",
+            "%.1f px" % r["principal_point_px"] if r["principal_point_px"] is not None else "no fit"))
+    out.append("<!-- defocus:end -->")
+    return "\n".join(out)
+
+
+#: aperture diameters, metres: f/1.4 to f/16 on the 6.3 mm lens this bench's K describes
+DEFOCUS_APERTURES = (0.0045, 0.0031, 0.0016, 0.0008)
+
+
+def defocus_optics(focus_errors_m=(0.02, 0.05, 0.10, 0.20, 0.40), object_m=0.40,
+                   apertures=DEFOCUS_APERTURES, sensor_width_m=SENSOR_WIDTH_M):
+    """The optics behind the blur: which lens and which focus error reach the sigmas above.
+
+    A measured tolerance in pixels is only actable if a camera can be placed against it, so this is
+    the closed form: the circle of confusion of a thin lens focused at ``object_m + error`` for an
+    object at ``object_m``, turned into a Gaussian sigma the way the renderer does. The focal length
+    comes from ``TRUE_K`` and the pixel pitch, so the two cannot disagree about the lens.
+    """
+    rows = []
+    for ap in apertures:
+        row = {"aperture_m": float(ap), "f_number": float(TRUE_K[0, 0] * sensor_width_m / SIZE[0] / ap),
+               "sigmas": []}
+        for err in focus_errors_m:
+            row["sigmas"].append(rd.circle_of_confusion_px(
+                TRUE_K, SIZE, sensor_width_m, ap, object_m + err, object_m))
+        rows.append(row)
+    return {"rows": rows, "focus_errors_m": [float(e) for e in focus_errors_m],
+            "object_m": float(object_m), "sensor_width_m": float(sensor_width_m)}
+
+
+def defocus_optics_markdown(rep) -> str:
+    out = ["<!-- defocus_optics:start -->",
+           "| aperture | f-number | " + " | ".join(
+               "%.0f cm" % (100.0 * e) for e in rep["focus_errors_m"]) + " |",
+           "| ---: | ---: | " + " | ".join("---:" for _ in rep["focus_errors_m"]) + " |"]
+    for r in rep["rows"]:
+        out.append("| %.1f mm | f/%.1f | " % (1000.0 * r["aperture_m"], r["f_number"])
+                   + " | ".join("%.2f px" % s for s in r["sigmas"]) + " |")
+    out.append("<!-- defocus_optics:end -->")
+    return "\n".join(out)
+
+
+#: focal lengths to price the same blur at, metres: this bench's lens and two longer ones
+DEFOCUS_FOCALS = (0.0063, 0.0125, 0.025)
+DEFOCUS_FOCUS_ERRORS = (0.01, 0.02, 0.05, 0.10, 0.40)
+
+
+def defocus_focal(focals=DEFOCUS_FOCALS, focus_errors_m=DEFOCUS_FOCUS_ERRORS, f_number=4.0,
+                  object_m=0.40, sensor_width_m=SENSOR_WIDTH_M):
+    """The same blur at the same f-number on a longer lens, which is what makes it actable.
+
+    The circle of confusion goes as the aperture diameter, and the aperture for a given f-number is
+    the focal length over that number, so at a fixed f-number the blur goes as the focal length
+    squared. This bench's camera is a 6.3 mm lens 0.40 m from the board and its depth of field is
+    enormous; a 25 mm lens on the same sensor is the same camera pointed at a different job and it is
+    not. The table is the bridge between the pixel tolerance measured above and a lens someone would
+    actually buy.
+    """
+    pitch = float(sensor_width_m) / SIZE[0]
+    rows = []
+    for f in focals:
+        K = pinhole.camera_matrix(f / pitch, f / pitch, SIZE[0] / 2.0, SIZE[1] / 2.0)
+        rows.append({"focal_m": float(f), "f_number": float(f_number),
+                     "sigmas": [rd.circle_of_confusion_px(K, SIZE, sensor_width_m, f / f_number,
+                                                          object_m + e, object_m)
+                                for e in focus_errors_m]})
+    return {"rows": rows, "focus_errors_m": [float(e) for e in focus_errors_m],
+            "f_number": float(f_number), "object_m": float(object_m)}
+
+
+def defocus_focal_markdown(rep) -> str:
+    out = ["<!-- defocus_focal:start -->",
+           "| focal length | " + " | ".join("%.0f cm" % (100.0 * e) for e in rep["focus_errors_m"])
+           + " |",
+           "| ---: | " + " | ".join("---:" for _ in rep["focus_errors_m"]) + " |"]
+    for r in rep["rows"]:
+        out.append("| %.1f mm | " % (1000.0 * r["focal_m"])
+                   + " | ".join("%.2f px" % s for s in r["sigmas"]) + " |")
+    out.append("<!-- defocus_focal:end -->")
     return "\n".join(out)

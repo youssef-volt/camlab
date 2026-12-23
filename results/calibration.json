@@ -1236,5 +1236,166 @@
    "corner_median_px": 0.15601256597862911,
    "corners_found_median": 55.0
   }
- ]
+ ],
+ "defocus": {
+  "rows": [
+   {
+    "sigma_px": 0.0,
+    "corners_found_median": 54.0,
+    "views_placed": 6,
+    "views": 6,
+    "corner_median_px": 0.10564873069067543,
+    "rms_px": 0.0900877977984933,
+    "focal_error_px": 0.9402667498708865,
+    "principal_point_px": 1.7425096235604365
+   },
+   {
+    "sigma_px": 0.25,
+    "corners_found_median": 54.0,
+    "views_placed": 6,
+    "views": 6,
+    "corner_median_px": 0.10565167536076742,
+    "rms_px": 0.09008128872213854,
+    "focal_error_px": 0.9408104016945913,
+    "principal_point_px": 1.7436208726676494
+   },
+   {
+    "sigma_px": 0.5,
+    "corners_found_median": 54.0,
+    "views_placed": 6,
+    "views": 6,
+    "corner_median_px": 0.08946065613427892,
+    "rms_px": 0.08789854280406176,
+    "focal_error_px": 0.2961221548947037,
+    "principal_point_px": 0.832754943949298
+   },
+   {
+    "sigma_px": 0.7,
+    "corners_found_median": 53.5,
+    "views_placed": 3,
+    "views": 6,
+    "corner_median_px": 0.12331134849422665,
+    "rms_px": null,
+    "focal_error_px": null,
+    "principal_point_px": null
+   },
+   {
+    "sigma_px": 1.0,
+    "corners_found_median": 15.5,
+    "views_placed": 0,
+    "views": 6,
+    "corner_median_px": null,
+    "rms_px": null,
+    "focal_error_px": null,
+    "principal_point_px": null
+   }
+  ],
+  "n_views": 6,
+  "seed": 7,
+  "noise": 0.005,
+  "tilt_deg": 21
+ },
+ "defocus_optics": {
+  "rows": [
+   {
+    "aperture_m": 0.0045,
+    "f_number": 1.4000000000000001,
+    "sigmas": [
+     0.09517766497461934,
+     0.2218559837728194,
+     0.398774559449058,
+     0.6632137443153109,
+     0.9921884843139723
+    ]
+   },
+   {
+    "aperture_m": 0.0031,
+    "f_number": 2.032258064516129,
+    "sigmas": [
+     0.06556683587140444,
+     0.15283412215460895,
+     0.2747113631760178,
+     0.4568805794172141,
+     0.6835076225274033
+    ]
+   },
+   {
+    "aperture_m": 0.0016,
+    "f_number": 3.9375,
+    "sigmas": [
+     0.03384094754653132,
+     0.07888212756366912,
+     0.14178651002633172,
+     0.23580933131211052,
+     0.35277812775607914
+    ]
+   },
+   {
+    "aperture_m": 0.0008,
+    "f_number": 7.875,
+    "sigmas": [
+     0.01692047377326566,
+     0.03944106378183456,
+     0.07089325501316586,
+     0.11790466565605526,
+     0.17638906387803957
+    ]
+   }
+  ],
+  "focus_errors_m": [
+   0.02,
+   0.05,
+   0.1,
+   0.2,
+   0.4
+  ],
+  "object_m": 0.4,
+  "sensor_width_m": 0.00576
+ },
+ "defocus_focal": {
+  "rows": [
+   {
+    "focal_m": 0.0063,
+    "f_number": 4.0,
+    "sigmas": [
+     0.01706867723557098,
+     0.033312182741116775,
+     0.0776495943204868,
+     0.13957109580717034,
+     0.34726596950989036
+    ]
+   },
+   {
+    "focal_m": 0.0125,
+    "f_number": 4.0,
+    "sigmas": [
+     0.06824336128581418,
+     0.13313735514655772,
+     0.3100198412698413,
+     0.5564458689458689,
+     1.3778659611992945
+    ]
+   },
+   {
+    "focal_m": 0.025,
+    "f_number": 4.0,
+    "sigmas": [
+     0.2818362193362196,
+     0.5494022503516179,
+     1.2765522875816993,
+     2.284356725146199,
+     5.600358422939068
+    ]
+   }
+  ],
+  "focus_errors_m": [
+   0.01,
+   0.02,
+   0.05,
+   0.1,
+   0.4
+  ],
+  "f_number": 4.0,
+  "object_m": 0.4
+ }
 }

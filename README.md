@@ -786,6 +786,89 @@ detector with a coarser smoothing kernel, or a board with larger squares, would 
 transfers is the shape - the failure arrives over a factor of five in exposure, not gradually, and it
 arrives as lost corners before it arrives as wrong ones.
 
+## What a lens that is not focused does, which is the same smear with no motion
+
+The Limits' first sentence is that there is no real lens. Exposure time and the rolling shutter are
+both against that now, and both are motion: the frame is smeared because the camera moved while it was
+open. A lens that is focused somewhere other than the board smears it with the camera standing still,
+which is the same length of smear and a different way to arrive at it. `render.add_defocus` blurs the
+frame with a Gaussian of a given sigma in pixels, and `render.circle_of_confusion_px` gives that sigma
+a physical origin: the thin-lens circle of confusion `c = A f |z - z_f| / (z (z_f - f))` for an object
+at `z` and a lens focused at `z_f`, over the pixel pitch the camera matrix implies. With 640 px across
+a 5.76 mm sensor, `fx = 700` is a 9.0 um pitch and a 6.3 mm lens, so the optics and the camera cannot
+disagree about which lens this is.
+
+The sweep runs the same six tilted views at each blur:
+
+```bash
+python3 -m camlab bench --only defocus
+```
+<!-- defocus:start -->
+| defocus, px rms | corners found | views placed | corner error, median | reprojection rms | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.00 | 54 of 54 | 6 of 6 | 0.106 px | 0.090 px | 0.9 px | 1.7 px |
+| 0.25 | 54 of 54 | 6 of 6 | 0.106 px | 0.090 px | 0.9 px | 1.7 px |
+| 0.50 | 54 of 54 | 6 of 6 | 0.089 px | 0.088 px | 0.3 px | 0.8 px |
+| 0.70 | 54 of 54 | 3 of 6 | 0.123 px | no fit | no fit | no fit |
+| 1.00 | 16 of 54 | 0 of 6 | - | no fit | no fit | no fit |
+<!-- defocus:end -->
+
+Half a pixel of blur costs nothing at all: 0.089 px of median corner error at 0.50 against 0.106 with
+no blur, a reprojection rms of 0.088 against 0.090, and a focal error that moves from 0.9 px to 0.3 -
+the fit moving, not degrading, and every one of them inside the 0.085 px the renderer and detector
+already cost at this setting. That is the opposite of the exposure table, where 2 ms of a 1 rad/s pan
+- 1.4 px of smear - already moves the corners it keeps by 0.74 px. The difference is where the blur
+lands: a smear along one direction displaces an edge, while an isotropic blur leaves the corner where
+it was and only softens what the sub-pixel step has to work with.
+
+Between 0.70 and 1.00 px it stops being a soft image. At 0.70 the detector still finds all 54 corners
+in every view, and the sub-pixel step does not: three of the six views come back with a corner the
+saddle fit cannot centre, because its 7 by 7 window is smaller than the blur it is looking through, so
+the calibration is offered three views and declines instead of answering. Found is not measured, and
+this is the section where the two come apart. At 1.00 px the detector itself gives up on most of the
+board - 16 corners of 54 - because `harris` already smooths at sigma 0.8 px, so a blur of the same size
+roughly doubles the smoothing the corner response is built from and the non-max threshold keeps only
+what survives it. That cliff is a property of this detector and this board, not a law: a coarser
+detector would survive more blur and find the corners less precisely.
+
+What makes the half-pixel tolerance actable is where a real lens sits against it. The same thin-lens
+formula, for this camera's 6.3 mm lens with the board 0.40 m away:
+
+<!-- defocus_optics:start -->
+| aperture | f-number | 2 cm | 5 cm | 10 cm | 20 cm | 40 cm |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4.5 mm | f/1.4 | 0.10 px | 0.22 px | 0.40 px | 0.66 px | 0.99 px |
+| 3.1 mm | f/2.0 | 0.07 px | 0.15 px | 0.27 px | 0.46 px | 0.68 px |
+| 1.6 mm | f/3.9 | 0.03 px | 0.08 px | 0.14 px | 0.24 px | 0.35 px |
+| 0.8 mm | f/7.9 | 0.02 px | 0.04 px | 0.07 px | 0.12 px | 0.18 px |
+<!-- defocus_optics:end -->
+
+At this working distance the short lens cannot blur this board. f/1.4 needs the focus 40 cm out to
+reach 0.99 px, which is past the point where the sub-pixel step gives up; f/2.0 reaches 0.68 px at the
+same error, right on it; f/3.9 tops out at 0.35 px and f/7.9 at 0.18 px, both inside the half pixel the
+pipeline does not care about. Depth of field is the reason, and it is a property of a 6.3 mm lens at
+0.40 m rather than of the bench: a fixed-focus camera of this focal length is safe at any ordinary
+aperture, which is the opposite of what a 10 ms exposure does to the same frames.
+
+The tolerance follows the lens, not the bench. At a fixed f-number the aperture diameter is the focal
+length over that number, so the circle of confusion goes as the focal length squared - to within the
+`z_f - f` in its denominator, which is 1% between the two shorter lenses here - and the same formula
+on two longer lenses at f/4 says how much of the 0.40 m survives:
+
+<!-- defocus_focal:start -->
+| focal length | 1 cm | 2 cm | 5 cm | 10 cm | 40 cm |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 6.3 mm | 0.02 px | 0.03 px | 0.08 px | 0.14 px | 0.35 px |
+| 12.5 mm | 0.07 px | 0.13 px | 0.31 px | 0.56 px | 1.38 px |
+| 25.0 mm | 0.28 px | 0.55 px | 1.28 px | 2.28 px | 5.60 px |
+<!-- defocus_focal:end -->
+
+A 12.5 mm lens at f/4 is still inside the half pixel with the focus 10 cm out and past the cliff at 40;
+a 25 mm lens is past it at 5 cm - 1.28 px - and finds only part of the board at 40 cm. So "half a
+pixel" is the tolerance of this camera at this distance, and the lens is what sets it: the same board,
+the same detector and a longer lens turn a focus error a person would not notice into a calibration
+that will not run.
+
 ## What a rolling shutter does to the frame
 
 The first sentence of the Limits is that there is no rolling shutter. A rolling-shutter sensor exposes
@@ -1072,8 +1155,8 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  138 checks, no pytest (about five minutes in one run)
-tests/parts.py        the same checks in sixteen parts, each inside one command window. A part
+tests/test_camlab.py  146 checks, no pytest (about five minutes in one run)
+tests/parts.py        the same checks in seventeen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the
                       tilt rows and the wide framing, part 13 the margin sweep, part 15 the read-out

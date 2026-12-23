@@ -406,3 +406,48 @@ def render_rolling(K, dist, R, t, nx, ny, square_m, size, row_time_s=0.0, omega_
         out[v] = _render_strip(K, dist, Rot @ R, Rot @ t, nx, ny, square_m, width, 1, supersample,
                                background, v_offset=v)
     return out
+
+def add_defocus(img, sigma_px=0.0):
+    """Blur the frame the way a lens that is not focused does, with a Gaussian point spread.
+
+    The renderer is a pinhole: every point of the board maps to a point of the sensor. A real lens
+    images a point as a disc whose size is the circle of confusion, and at a small defocus that disc
+    is close enough to a Gaussian that this is the standard way to render it. ``sigma_px`` is the
+    standard deviation of that blur in pixels, so the disc's diameter is about ``4 * sigma_px``.
+
+    The kernel is separable and normalised, and the frame is padded by reflection, so the border does
+    not darken: a blur that eats the edge is a different artefact from the one being priced here.
+    """
+    sigma = float(sigma_px)
+    if sigma <= 0.0:
+        return img.copy()
+    radius = max(1, int(math.ceil(3.0 * sigma)))
+    x = np.arange(-radius, radius + 1, dtype=float)
+    k = np.exp(-0.5 * (x / sigma) ** 2)
+    k /= k.sum()
+    out = np.apply_along_axis(lambda row: np.convolve(np.pad(row, radius, mode="reflect"), k,
+                                                      mode="valid"), 1, img)
+    out = np.apply_along_axis(lambda col: np.convolve(np.pad(col, radius, mode="reflect"), k,
+                                                      mode="valid"), 0, out)
+    return np.clip(out, 0.0, 1.0)
+
+
+def circle_of_confusion_px(K, size, sensor_width_m, aperture_m, focus_m, object_m):
+    """The blur a defocused object of a given distance gets, in pixels, from the thin-lens formula.
+
+    For a lens of focal length ``f`` focused at ``focus_m``, an object at ``object_m`` is imaged as a
+    disc of diameter ``c = A f |z - z_f| / (z (z_f - f))`` on the sensor, where ``A`` is the aperture
+    diameter. The sensor's pixel pitch is ``sensor_width_m / width``, so the diameter in pixels is
+    ``c`` over that pitch, and the Gaussian that matches a disc of that diameter has a standard
+    deviation of about a quarter of it. The focal length in metres comes from ``K`` and the pitch
+    rather than from a second constant, so the arithmetic and the camera cannot disagree.
+    """
+    width = float(size[0])
+    pitch = float(sensor_width_m) / width
+    f = float(K[0, 0]) * pitch
+    z, zf, A = float(object_m), float(focus_m), float(aperture_m)
+    if z <= 0.0 or zf <= 0.0 or abs(zf - f) < 1e-12:
+        raise ValueError("the thin-lens formula needs a positive distance and a focus past f")
+    c = A * f * abs(z - zf) / (z * (zf - f))
+    return 0.25 * c / pitch
+

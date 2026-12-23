@@ -108,7 +108,7 @@ def _print_unlabelled(rep):
 
 
 #: every section `bench --only` accepts, in one place so a test can hold the report to it.
-ONLY_CHOICES = ["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout", "fpn", "dark"]
+ONLY_CHOICES = ["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout", "fpn", "dark", "defocus"]
 
 
 def cmd_bench(args):
@@ -165,6 +165,10 @@ def cmd_bench(args):
         rs_seeds = seeds[:2]
         rep["rs_fix"] = bench.rs_corrected_sweep(seeds=rs_seeds)
         rep["rs_motion"] = bench.rs_motion_error(seeds=rs_seeds)
+    if not args.only or "defocus" in args.only:
+        rep["defocus"] = bench.defocus_sweep()
+        rep["defocus_optics"] = bench.defocus_optics()
+        rep["defocus_focal"] = bench.defocus_focal()
     if not args.only or "ridge" in args.only:
         rep["ridge"] = bench.k1_k2_ridge(n_views=args.views, seeds=seeds)
     with open(path, "w") as fh:
