@@ -628,6 +628,42 @@ what is here is the corner error and the noise model's own closed form (a flat p
 measures 0.00501 against the predicted 0.005). Separating the intrinsics would need more seeds than a
 window has.
 
+## What happens if the fit is given the fifth term it does not have
+
+The section above renders a lens with a k3 in it and fits the four-term model, and nothing happens:
+the residual cannot see a fifth term at this board's field. That is the argument for leaving k3 out,
+and it is only half the argument. The other half is what happens when the term is put in - which the
+fit could not do until now, because `calibrate` took a fixed four. It takes a term count now, so the
+same frames can be fitted both ways.
+
+```bash
+python3 -c "from camlab import bench; print(bench.k3_fit_markdown(bench.k3_fit_rows()))"
+```
+```
+| camera distance | k3 the frame was drawn with | terms in the fit | field it spans | residual | k1 | k2 | k3 it returned | focal length error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.0x | +0.000 | 4 | 20.6 deg | 0.099 px | +0.1322 | -0.0907 | no term | 0.55 px |
+| 1.0x | +0.000 | 5 | 20.6 deg | 0.099 px | +0.1449 | -0.3418 | +1.4175 | 0.52 px |
+| 1.0x | -0.050 | 4 | 20.6 deg | 0.098 px | +0.1311 | -0.0799 | no term | 0.40 px |
+| 1.0x | -0.050 | 5 | 20.6 deg | 0.098 px | +0.1429 | -0.3145 | +1.3232 | 0.37 px |
+| 1.4x | +0.000 | 4 | 16.8 deg | 0.102 px | +0.0855 | +0.1859 | no term | 1.08 px |
+| 1.4x | +0.000 | 5 | 16.8 deg | 0.102 px | +0.1435 | -1.4152 | +12.2875 | 1.06 px |
+| 1.4x | -0.050 | 4 | 16.8 deg | 0.102 px | +0.0821 | +0.2185 | no term | 1.13 px |
+| 1.4x | -0.050 | 5 | 16.8 deg | 0.102 px | +0.1441 | -1.4879 | +13.0766 | 1.09 px |
+```
+
+The answer is worse than "it does not help". At this board's 20 degrees of field the fifth term is
+unidentifiable: a frame drawn with no k3 at all comes back with k3 = +1.42, and one drawn with -0.05
+comes back with +1.32, both at the four-term fit's own residual to three decimals. The coefficients
+trade against each other - k1 moves from 0.132 to 0.145 and k2 from -0.09 to -0.34 - so what the fit
+has done is not find the lens, it has found a direction in which the model does not change the image.
+The wider rows are the surprise, and they are the reason the sweep has two distances: moving the
+camera back does not widen the field, it narrows it (16.8 degrees against 20.6), and the returned k3
+runs to +12 and +13. So the honest statement is stronger than the one the Limits made: a term the
+field cannot see is not merely useless, it is a confident nonsense coefficient that moves every other
+one with it, and the reason to leave k3 out of a narrow-field fit is that it makes the coefficients a
+reader would use worse.
+
 ## Limits
 
 - **No real lens.** The camera is a model. There is no lens that was measured and no sensor: the
@@ -1299,7 +1335,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  163 checks, no pytest (about five minutes in one run)
+tests/test_camlab.py  169 checks, no pytest (about five minutes in one run)
 tests/parts.py        the same checks in eighteen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the

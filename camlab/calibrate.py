@@ -112,10 +112,16 @@ def _residuals(params, board, views, model="pinhole"):
     contributes the corners it has and no residual for the ones it missed.
     """
     K = np.array([[params[0], 0.0, params[2]], [0.0, params[1], params[3]], [0.0, 0.0, 1.0]])
-    dist = params[4:8]
+    # the distortion block is as long as the fit asked for: four terms by default, five with k3, and
+    # the pose blocks start after it. It is inferred from the parameter count rather than passed, so a
+    # fit cannot be built with one length and read with another.
+    nd = len(params) - 4 - 6 * len(views)
+    if not 4 <= nd <= 6:
+        raise ValueError("a distortion block is 4 to 6 terms, not %d" % nd)
+    dist = params[4:4 + nd]
     res = []
     for k, (pixels, mask, _) in enumerate(views):
-        base = 8 + 6 * k
+        base = 4 + nd + 6 * k
         R = pinhole.rodrigues(params[base:base + 3])
         t = params[base + 3:base + 6]
         pred, _ = pinhole.project(board[mask], K, dist, R, t, model=model)
@@ -175,12 +181,14 @@ def refine(K0, dist0, board, views, iters=30, tol=1e-10, verbose=False, model="p
         chunk = res[start:start + size]
         start += size
         per_view.append(float(np.sqrt(np.mean(chunk ** 2))) if size else 0.0)
-    return {"K": K, "dist": params[4:8], "views": out_views,
+    nd = len(params) - 4 - 6 * len(views)
+    return {"K": K, "dist": params[4:4 + nd], "views": out_views,
             "rms_px": float(np.sqrt(cost / len(res))), "params": params,
             "view_rms_px": per_view}
 
 
-def calibrate(board_xy, pixel_views, masks=None, K0=None, dist0=None, model="pinhole"):
+def calibrate(board_xy, pixel_views, masks=None, K0=None, dist0=None, model="pinhole",
+              terms=4):
     """Full pipeline: homographies, closed-form intrinsics, then one joint refinement.
 
     `pixel_views` is one array of corner positions per view; `masks` says which board
@@ -198,7 +206,7 @@ def calibrate(board_xy, pixel_views, masks=None, K0=None, dist0=None, model="pin
         raise ValueError("the closed form found no valid intrinsics from these views")
     poses = [pose_from_homography(H, K_guess) for H in Hs]
     views = [(px[m], m, pose) for px, m, pose in zip(pixel_views, masks, poses)]
-    d0 = np.zeros(4) if dist0 is None else np.asarray(dist0, dtype=float)
+    d0 = np.zeros(terms) if dist0 is None else np.asarray(dist0, dtype=float)
     out = refine(K_guess, d0, board3, views, model=model)
     out["K_closed_form"] = K_guess
     out["homographies"] = Hs

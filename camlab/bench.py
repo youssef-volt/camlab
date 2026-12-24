@@ -169,7 +169,7 @@ def symmetry_radius_markdown(rows) -> str:
 
 
 def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOARD,
-        model="pinhole", **kw):
+        model="pinhole", terms=4, **kw):
     """Calibrate one synthetic setup and score it against the truth.
 
     ``views`` overrides the default ring, which is how ``tilt_sweep`` scores a steeper one.
@@ -195,7 +195,7 @@ def one(noise=0.0, n_views=12, K=None, dist=None, seed=0, views=None, board=BOAR
     if len(pxs) < 4:
         return {**view_info, "ok": False}
     try:
-        res = cb.calibrate(board_xy, pxs, masks, model=model)
+        res = cb.calibrate(board_xy, pxs, masks, model=model, terms=terms)
     except ValueError as exc:
         return {**view_info, "ok": False, "error": str(exc)}
     Kf = res["K"]
@@ -840,6 +840,53 @@ def fisheye_sweep(distances=FISHEYE_DISTANCES, n_views=12, seed=0, noise=0.005,
 #: the distances the fisheye model is fitted at, against the ring: the same framing as the sweep
 #: above, so the two tables can be read against each other
 FISHEYE_MODEL_DISTANCES = (1.0, 0.8, 0.6)
+
+
+def k3_fit_rows(k3s=(0.0, -0.05), scales=(1.0, 1.4), n_views=8, seed=0,
+            noise=0.005, focal_px=400.0):
+    """What a fifth radial term is worth, which the Limits say is missing.
+
+    The Limits say the fit is "four terms and nothing else: no k3". The renderer has always been able
+    to draw one - `pinhole.distort` reads it as the fifth coefficient - so a frame with a known k3 is
+    available as a control: the four-term fit has nowhere to put it and has to absorb it into k1 and
+    k2, while a five-term fit has a coefficient for it.
+
+    Two controls. The zero-k3 rows have to come back with no distortion through both models, because
+    a lens with no k3 is the case the two fits agree on. And the k3 the five-term fit returns has to
+    be the one the frame was drawn with, or the extra term is fitting the renderer's noise.
+    """
+    base = rd.default_views(n=n_views, seed=seed + 7)
+    K = np.array([[focal_px, 0.0, TRUE_K[0, 2]], [0.0, focal_px, TRUE_K[1, 2]], [0.0, 0.0, 1.0]])
+    rows = []
+    for scale in scales:
+        views = [dict(v, t=v["t"] * scale) for v in base]
+        for k3 in k3s:
+            truth = [TRUE_DIST[0], TRUE_DIST[1], TRUE_DIST[2], TRUE_DIST[3], k3]
+            for terms in (4, 5):
+                r = one(K=K, dist=truth, noise=noise, n_views=n_views, seed=seed, views=views,
+                        terms=terms)
+                d = r.get("dist") or []
+                rows.append({"scale": scale, "k3_true": k3, "terms": terms,
+                             "field_deg": math.degrees(r.get("theta_max", 0.0)),
+                             "ok": r.get("ok", False), "rms_px": r.get("rms_px"),
+                             "k1": d[0] if len(d) > 0 else None,
+                             "k2": d[1] if len(d) > 1 else None,
+                             "k3": d[4] if len(d) > 4 else None,
+                             "focal_err_px": r.get("focal_err_px")})
+    return rows
+
+
+def k3_fit_markdown(rows) -> str:
+    import textwrap
+    out = ["| camera distance | k3 the frame was drawn with | terms in the fit | field it spans | residual | k1 | k2 | k3 it returned | focal length error |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1fx | %+.3f | %d | %.1f deg | %.3f px | %+.4f | %+.4f | %s | %.2f px |" % (
+            r["scale"], r["k3_true"], r["terms"], r["field_deg"] or 0.0, r["rms_px"] or 0.0,
+            r["k1"] or 0.0, r["k2"] or 0.0,
+            "%+.4f" % r["k3"] if r["k3"] is not None else "no term",
+            r["focal_err_px"] or 0.0))
+    return "\n".join(out)
 
 
 def fisheye_model_rows(distances=FISHEYE_MODEL_DISTANCES, n_views=12, seed=0, noise=0.005,

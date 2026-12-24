@@ -914,6 +914,27 @@ check("the fisheye-model section is one `bench --only` accepts",
       "fisheye_model" in camlab_main.ONLY_CHOICES)
 
 
+_kf = bench.k3_fit_rows()
+_kf4 = [r for r in _kf if r["terms"] == 4]
+_kf5 = [r for r in _kf if r["terms"] == 5]
+check("the control: the four-term fit is the one that works when the frame has no k3",
+      abs(_kf4[0]["k1"] - 0.132) < 0.02 and abs(_kf4[1]["k1"] - 0.131) < 0.02,
+      [_kf4[0]["k1"], _kf4[1]["k1"]])
+check("a fifth term on a field that cannot see it comes back as a confident nonsense",
+      all(r["k3"] > 1.0 for r in _kf5 if r["scale"] == 1.0), [r["k3"] for r in _kf5])
+check("and the residual does not improve by having it",
+      all(abs(r5["rms_px"] - r4["rms_px"]) < 0.005 for r4, r5 in zip(_kf4, _kf5)),
+      [(r4["rms_px"], r5["rms_px"]) for r4, r5 in zip(_kf4, _kf5)])
+check("the terms trade against each other: k2 moves by more than a quarter when k3 is added",
+      all(abs(r5["k2"] - r4["k2"]) > 0.2 for r4, r5 in zip(_kf4, _kf5)),
+      [(r4["k2"], r5["k2"]) for r4, r5 in zip(_kf4, _kf5)])
+check("moving the camera back narrows the field rather than widening it",
+      _kf4[0]["field_deg"] > _kf4[2]["field_deg"], (_kf4[0]["field_deg"], _kf4[2]["field_deg"]))
+check("the README quotes the k3 fit table",
+      all(line in open(os.path.join(_root, "README.md")).read()
+          for line in bench.k3_fit_markdown(_kf).splitlines() if line.startswith("|")))
+
+
 # the summary is the last thing in the file: a check anywhere above it is reported, and a failure
 # exits non-zero. tests/parts.py runs a range of this file as its own script and prints its own
 # summary, so the block stays out of the way when this file is being run as a part.
