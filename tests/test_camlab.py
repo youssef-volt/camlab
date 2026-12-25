@@ -481,7 +481,8 @@ _n_checks = sum(1 for _n in ast.walk(ast.parse(open(_full_script).read()))
 #: the field this bench can reach, from the run that wrote results/calibration.json
 _wf = {(r["scale"], r["board"][0], r["board"][1], r["k3"]): r
        for r in json.load(open(os.path.join(_root, "results", "calibration.json")))["wide_field"]}
-_wsb_by = {(r["scale"], r["board"][0], r["board"][1], r["k3"]): r for r in _wsb}
+_wsb_by = {(r["scale"], r["board"][0], r["board"][1], r["k3"]): r
+           for r in json.load(open(os.path.join(_root, "results", "wide_small_board.json")))}
 check("the wide-field table's 0.35x row is the row the table above publishes",
       all(abs(_wf[k]["reach_over_f"] - _wsb_by[k]["reach_over_f"]) < 1e-9
           and _wf[k]["placed"] == _wsb_by[k]["views_used"]
