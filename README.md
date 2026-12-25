@@ -758,8 +758,13 @@ reader would use worse.
   r/f = 0.89, with seven of eight views placed, a true k3 of 0.15 costs 0.009 px of residual against
   0.002 at the old framing. So the term does grow with the radius, and even there it is below the
   pipeline's own corner floor. A real wide-angle lens, at r/f of 1.5 and beyond, is still untested, and the section above now says
-  why it stays that way: at 0.25x the frame reaches r/f 1.32 but only 0-1 of six views can be placed,
-  so the limit is the board and the placement stage rather than the four-term model.
+  why it stays that way: at 0.25x the frame reaches r/f 1.32 and a five-by-four board places five of
+  six views there, returning the focal length to 0.1 px, while a four-by-three board places one and a
+  three-by-three places none - so the limit is the board's size in pixels, not the four-term model,
+  and the nought-to-one this paragraph used to report was the small board. At 0.20x the frame reaches
+  r/f 1.86 and three of six views place, so the wall sits between those two framings; and at 0.25x a
+  true k3 of 0.15 takes the placement from five views to three, which is why the term is not quoted
+  there. The section below measures all of it.
 
 ## The wide framing, with a board small enough to fit in it
 
@@ -820,6 +825,46 @@ many corners the frame holds rather than only how big the board is - nine square
 where five reached 0.89, and a board denser still, at a framing wide enough to hold it, is the way the
 rest of that gap closes. What it would cost is a detector that holds a corner as the squares shrink
 towards the pipeline's own 0.076 px floor.
+
+## The field this bench can reach, and what stops it
+
+The Limits end the wide-angle question with a sentence that named the wrong board. At 0.25x the frame
+reaches r/f 1.32 and, with a five-by-four board, five of the six views place and the fit returns the
+focal length to 0.1 px - not the nought or one the paragraph reports. That number was measured with a
+four-by-three board, which is what the older check in this file still uses; at a short lens a board
+that small is a few pixels of square, so the labeller has nothing to grow from and the views are lost
+before any fit sees them. The board's size in pixels is what the placement stage needs, and it is a
+different thing from the board fitting inside the frame.
+
+So the framing walks out from the published 0.35x row, and the row that has to agree with the table
+above is the control.
+
+```bash
+python3 -m camlab bench --only widefield
+```
+```
+<!-- wide_field:start -->
+| framing | board | r/f | true k3 | views placed | rms | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.35x | 5x4 | 0.89 | 0.00 | 7 of 8 | 0.079 px | 1.5 px | 0.3 px |
+| 0.25x | 5x4 | 1.32 | 0.00 | 5 of 6 | 0.081 px | 0.1 px | 0.4 px |
+| 0.25x | 5x4 | 1.32 | 0.15 | 3 of 6 | n/a | n/a | n/a |
+| 0.20x | 5x4 | 1.86 | 0.00 | 3 of 6 | n/a | n/a | n/a |
+<!-- wide_field:end -->
+```
+
+Two things come out of it. The control holds: 0.35x with the same board returns 0.89, seven of eight
+views, 0.079 px of rms and 1.5 px of focal error, which is the row the table above publishes, so the
+two tables are measuring the same thing. And r/f 1.86 is where it stops: at 0.20x the five-by-four
+board places three of six views and no calibration comes out of it, while at 0.25x the same board
+places five and returns the focal length to 0.1 px. The wall is between those two framings, and it is
+the placement stage that puts it there.
+
+The k3 question is answerable at 0.25x and the answer is that it cannot be asked there either. With a
+true fifth-order term of 0.15 the same framing places three of six views instead of five, because the
+distortion moves the corners the labeller was following, so the wide field loses its views to a real
+k3 before the four-term fit is asked to absorb one. That is why the section above reports k3 at r/f
+0.89 and not here: not because the term is small, but because a frame drawn with one cannot be placed.
 
 ## A fisheye frame, and the number the residual cannot see
 
@@ -1335,7 +1380,7 @@ camlab/detect.py      corners: Harris, saddle, symmetry, and the lattice labelli
 camlab/calibrate.py   homographies, Zhang's closed form, and the joint refinement
 camlab/bench.py       the experiments that produce every number in the README
 camlab/__main__.py    render, detect, calibrate, bench
-tests/test_camlab.py  169 checks, no pytest (about five minutes in one run)
+tests/test_camlab.py  172 checks, no pytest (about five minutes in one run)
 tests/parts.py        the same checks in eighteen parts, each inside one command window. A part
                       that re-simulates a sweep is the slow kind: part 9 sweeps the locator's patch
                       radius, part 10 estimates the pan rate from the images, part 11 re-runs the

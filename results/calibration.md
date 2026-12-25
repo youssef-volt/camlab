@@ -124,6 +124,15 @@ True camera: fx = 700, fy = 700, cx = 320, cy = 240, k1 = 0.12, k2 = -0.04.
 | 0.35x | 9x8 | 1.07 | 0.00 | 6 | 0.095 px | 0.4 px | 0.4 px |
 | 0.35x | 9x8 | 1.07 | 0.15 | 4 | 0.091 px | 0.1 px | 0.7 px |
 
+<!-- wide_field:start -->
+| framing | board | r/f | true k3 | views placed | rms | focal error | principal point error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.35x | 5x4 | 0.89 | 0.00 | 7 of 8 | 0.079 px | 1.5 px | 0.3 px |
+| 0.25x | 5x4 | 1.32 | 0.00 | 5 of 6 | 0.081 px | 0.1 px | 0.4 px |
+| 0.25x | 5x4 | 1.32 | 0.15 | 3 of 6 | n/a | n/a | n/a |
+| 0.20x | 5x4 | 1.86 | 0.00 | 3 of 6 | n/a | n/a | n/a |
+<!-- wide_field:end -->
+
 | lens | focal | board reach | r / f | true k3 | views used | rms reprojection | focal error | principal point error |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1.00x | 700 px | 254 px | 0.36 | 0.00 | 12 | 0.097 px | 0.23 px | 1.34 px |

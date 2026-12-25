@@ -646,6 +646,7 @@ SECTION_KEYS = (
     ("exposure", ("exposure",)),
     ("k3", ("k3",)),
     ("widesmall", ("wide_small_board",)),
+    ("widefield", ("wide_field",)),
     ("wide", ("wide_k3",)),
     ("fisheye", ("fisheye",)),
     ("fisheye_model", ("fisheye_model",)),
@@ -776,6 +777,9 @@ def _table_markdown(key, rep):
         return [k3_markdown(rep["k3"]), ""] if rep.get("k3") else []
     if key == "wide_small_board":
         return [wide_small_board_markdown(rep["wide_small_board"]), ""] if rep.get("wide_small_board") else []
+    if key == "wide_field":
+        return (["<!-- wide_field:start -->", wide_field_markdown(rep["wide_field"]),
+                 "<!-- wide_field:end -->", ""] if rep.get("wide_field") else [])
     if key == "wide_k3":
         return [wide_k3_markdown(rep["wide_k3"]), ""] if rep.get("wide_k3") else []
     if key == "fisheye":
@@ -1906,6 +1910,58 @@ def wide_small_board_sweep(scales=(0.5, 0.35), boards=SMALL_BOARDS,
                              "principal_err_px": rep.get("principal_err_px"),
                              "views_used": rep.get("views_used")})
     return rows
+
+
+#: (scale, board, true k3, views) for the field this bench can actually reach. The 0.35x row is the
+#: control: it is the row the table above publishes, computed the same way, so the two tables have to
+#: agree on it.
+WIDE_FIELD_CASES = ((0.35, (5, 4, 0.025), 0.0, 8),
+                    (0.25, (5, 4, 0.025), 0.0, 6),
+                    (0.25, (5, 4, 0.025), 0.15, 6),
+                    (0.20, (5, 4, 0.025), 0.0, 6))
+
+
+def wide_field_rows(cases=WIDE_FIELD_CASES, seed=0, noise=0.005):
+    """How far in normalised radius this bench gets, and what stops it there.
+
+    The Limits end the wide-angle question with a sentence: at 0.25x the frame reaches r/f 1.32 but
+    only nought or one of six views can be placed, so the limit is the board and the placement stage
+    rather than the four-term model. That sentence was measured with one board. The board's *size in
+    pixels* is what the labeller needs - a small board at a short lens is a few pixels of square - so
+    the same framing with a bigger board places most of its views, and the sentence is wrong about
+    which board it was measuring.
+
+    This walks the framing from the published 0.35x row out to 0.20x, holds the board's physical size
+    where it can and shrinks it where the frame needs it, and asks the k3 question at every framing
+    that calibrates.
+    """
+    rows = []
+    for scale, board, k3, n_views in cases:
+        K = pinhole.camera_matrix(TRUE_K[0, 0] * scale, TRUE_K[1, 1] * scale,
+                                  TRUE_K[0, 2], TRUE_K[1, 2])
+        views = scaled_views(scale, n=n_views, seed=seed + 7)
+        reach = reach_px(views, K, board=board)
+        rep = one(noise=noise, n_views=n_views, K=K, views=views, seed=seed,
+                  board=board, dist=tuple(TRUE_DIST) + (k3,))
+        rows.append({"scale": scale, "board": tuple(board), "k3": k3, "views": n_views,
+                     "reach_over_f": reach / float(K[0, 0]),
+                     "placed": rep.get("views_used"), "ok": rep.get("ok", False),
+                     "rms_px": rep.get("rms_px"), "focal_err_px": rep.get("focal_err_px"),
+                     "principal_err_px": rep.get("principal_err_px")})
+    return rows
+
+
+def wide_field_markdown(rows) -> str:
+    lines = ["| framing | board | r/f | true k3 | views placed | rms | focal error | principal point error |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.2fx | %dx%d | %.2f | %.2f | %s of %d | %s | %s | %s |" % (
+            r["scale"], r["board"][0], r["board"][1], r["reach_over_f"], r["k3"],
+            "n/a" if r["placed"] is None else r["placed"], r["views"],
+            "n/a" if r["rms_px"] is None else "%.3f px" % r["rms_px"],
+            "n/a" if r["focal_err_px"] is None else "%.1f px" % r["focal_err_px"],
+            "n/a" if r["principal_err_px"] is None else "%.1f px" % r["principal_err_px"]))
+    return "\n".join(lines)
 
 
 def wide_small_board_markdown(rows) -> str:

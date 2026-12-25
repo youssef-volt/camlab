@@ -478,6 +478,25 @@ _full_script = os.path.join(_root, "tests", "test_camlab.py")
 _n_checks = sum(1 for _n in ast.walk(ast.parse(open(_full_script).read()))
                 if isinstance(_n, ast.Call) and getattr(_n.func, "id", None) == "check")
 
+#: the field this bench can reach, from the run that wrote results/calibration.json
+_wf = {(r["scale"], r["board"][0], r["board"][1], r["k3"]): r
+       for r in json.load(open(os.path.join(_root, "results", "calibration.json")))["wide_field"]}
+_wsb_by = {(r["scale"], r["board"][0], r["board"][1], r["k3"]): r for r in _wsb}
+check("the wide-field table's 0.35x row is the row the table above publishes",
+      all(abs(_wf[k]["reach_over_f"] - _wsb_by[k]["reach_over_f"]) < 1e-9
+          and _wf[k]["placed"] == _wsb_by[k]["views_used"]
+          and abs(_wf[k]["focal_err_px"] - _wsb_by[k]["focal_err_px"]) < 1e-9
+          for k in _wsb_by if k in _wf), [(k, _wf[k]["placed"]) for k in _wsb_by if k in _wf])
+check("the widest framing places three of six and returns no calibration",
+      _wf[(0.20, 5, 4, 0.0)]["reach_over_f"] > 1.8
+      and _wf[(0.20, 5, 4, 0.0)]["placed"] == 3 and _wf[(0.20, 5, 4, 0.0)]["ok"] is False,
+      _wf[(0.20, 5, 4, 0.0)])
+check("the README quotes the wide-field table and the paragraph that reads it",
+      all(line in open(os.path.join(_root, "README.md")).read()
+          for line in bench.wide_field_markdown(
+              json.load(open(os.path.join(_root, "results", "calibration.json")))["wide_field"]
+          ).splitlines()))
+
 check("the README states how many checks this file runs",
       ("%d checks" % _n_checks) in open(os.path.join(_root, "README.md")).read(), _n_checks)
 _flat = " ".join(_text_rad.split())

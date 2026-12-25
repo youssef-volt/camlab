@@ -108,7 +108,7 @@ def _print_unlabelled(rep):
 
 
 #: every section `bench --only` accepts, in one place so a test can hold the report to it.
-ONLY_CHOICES = ["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "fisheye", "fisheye_model", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout", "fpn", "dark", "defocus"]
+ONLY_CHOICES = ["noise", "views", "ridge", "render", "tilt", "tiltfail", "ca", "seeds", "k3", "wide", "widesmall", "widefield", "fisheye", "fisheye_model", "vignette", "vignette_margin", "prism", "rs", "rsfix", "exposure", "readout", "fpn", "dark", "defocus"]
 
 
 def cmd_bench(args):
@@ -155,6 +155,8 @@ def cmd_bench(args):
         rep["k3"] = bench.k3_sweep()
     if not args.only or "widesmall" in args.only:
         rep["wide_small_board"] = bench.wide_small_board_sweep()
+    if not args.only or "widefield" in args.only:
+        rep["wide_field"] = bench.wide_field_rows()
     if not args.only or "wide" in args.only:
         rep["wide_k3"] = bench.wide_k3_sweep()
     if not args.only or "fisheye" in args.only:
