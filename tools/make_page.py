@@ -12,7 +12,7 @@ the seven by three sections and the procedure in the README stopped working:
     rm -rf results/page                  # clear it first: nothing is reused from an earlier run
     python3 tools/make_page.py --only 1  # one section per window, in order
     ...
-    python3 tools/make_page.py --only 10 # the last one assembles docs/index.html
+    python3 tools/make_page.py --only 11 # the last one assembles docs/index.html
 
 ``results/page/`` is scratch and is not committed, so the page cannot be rebuilt from a stored copy
 of itself: every section is a command that was run again. Running without ``--only`` builds whatever

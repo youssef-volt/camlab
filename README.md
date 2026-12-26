@@ -1288,6 +1288,7 @@ python3 tools/make_page.py --only 7
 python3 tools/make_page.py --only 8
 python3 tools/make_page.py --only 9
 python3 tools/make_page.py --only 10
+python3 tools/make_page.py --only 11
 
 # 5. tests, no pytest needed
 python3 tests/test_camlab.py
