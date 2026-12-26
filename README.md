@@ -4,7 +4,7 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-0b7285?style=flat-square">
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20%C2%B7%20matplotlib-0b7285?style=flat-square">
   <img alt="calibration" src="https://img.shields.io/badge/calibration-ground%20truth-1f6f43?style=flat-square">
-  <img alt="code licence" src="https://img.shields.io/badge/code%20licence-not%20chosen-6b7280?style=flat-square">
+  <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
 </p>
 
 Calibrate a camera from checkerboard views, then score the answer against the camera the images were
