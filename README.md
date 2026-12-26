@@ -5,6 +5,7 @@
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20%C2%B7%20matplotlib-0b7285?style=flat-square">
   <img alt="calibration" src="https://img.shields.io/badge/calibration-ground%20truth-1f6f43?style=flat-square">
   <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
+  <img alt="ci" src="https://github.com/youssef-volt/camlab/actions/workflows/ci.yml/badge.svg">
 </p>
 
 Calibrate a camera from checkerboard views, then score the answer against the camera the images were
@@ -1297,6 +1298,10 @@ python3 tests/test_camlab.py
 The check that these are the numbers the current code produces: clone the repository, run the
 generator above, and require `git status` empty. Nothing here is cached, so that re-simulates
 every number rather than replaying a saved file.
+
+The workflow in `.github/workflows/ci.yml` runs the eleven page commands and the checks on every push,
+and requires the README and the page back byte for byte. The badge above is that run, not a claim about
+it.
 
 Sections 1a to 1c merge into `results/calibration.json`, so they can be run in any order and any
 number of times. Nothing here needs a network connection or anything outside numpy and matplotlib.
